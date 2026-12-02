@@ -9,6 +9,11 @@ Built for the IRS Enrolled Agent exam (Parts 1–3) and the CPA sections.
 
 - **Live view, no snapshots.** The camera watches for the view to settle on a new page, then answers.
   Move to the next question and it answers that one. Pause it while you read, or tap **Solve now**.
+- **Portrait or landscape.** Turn the phone sideways to fit a laptop screen: the camera sits on the left
+  and the answer on the right. It follows the phone's sensor even with rotation lock on.
+- **Reads the page first.** Google's on-device text recognizer (bundled, nothing is sent anywhere) reads
+  the page in any orientation, and Gemma answers from that exact text. Every answer choice Gemma lists is
+  checked against the page; any that aren't there are flagged instead of shown as real.
 - **On-device.** Gemma 4 E4B (or the faster E2B) runs in the app with Google's LiteRT-LM, on the GPU
   when it can. No key, no daily limit, and frames never leave the phone.
 - **2025 tax sheet.** Gemma's knowledge stops in January 2025, but the current EA exam tests law

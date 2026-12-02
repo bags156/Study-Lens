@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -52,14 +55,12 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun LiveScreen() {
-    val ink = LocalInk.current
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    var torch by remember { mutableStateOf(false) }
-    val current = Solver.current
+    var torch by remember { mutableStateOf(Gate.torch) }
 
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
     LaunchedEffect(ModelSetup.downloading) {
@@ -69,78 +70,102 @@ fun LiveScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        // Top bar
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Study Lens", fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
-            Text(
-                Prefs.exam.label,
-                Modifier.padding(start = 10.dp).background(ink.card, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
-                fontSize = 13.sp,
-                color = ink.mute,
-            )
-            Box(Modifier.weight(1f))
-            TextButton(onClick = { Nav.screen = Screen.History }) { Text("History") }
-            TextButton(onClick = { Nav.screen = Screen.Settings }) { Text("Settings") }
-        }
+    val camera: @Composable (Modifier) -> Unit = { m -> CameraPane(m, granted, torch) { ask.launch(Manifest.permission.CAMERA) } }
+    val controls: @Composable () -> Unit = { Controls(granted, torch) { torch = it } }
 
-        // Camera
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(if (current == null) 1f else 0.8f)
-                .padding(horizontal = 12.dp)
-                .background(Color.Black, RoundedCornerShape(18.dp)),
-        ) {
-            if (granted) {
-                LiveCamera(Modifier.fillMaxSize(), torch) { file, forced -> Solver.solve(context, file, forced) }
-                Brackets()
-            } else {
-                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Study Lens needs the camera to read your practice questions. Frames stay on your phone.", color = Color.White, textAlign = TextAlign.Center)
-                    Button(onClick = { ask.launch(Manifest.permission.CAMERA) }, modifier = Modifier.padding(top = 12.dp)) { Text("Allow camera") }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth > maxHeight) {
+            // Landscape: camera on the left, everything else on the right.
+            Row(Modifier.fillMaxSize()) {
+                camera(Modifier.weight(1.1f).fillMaxHeight().padding(start = 12.dp, top = 8.dp, bottom = 8.dp))
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    TopBar()
+                    controls()
+                    Content(Modifier.fillMaxWidth().weight(1f))
                 }
             }
-            StatusPill(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
-        }
-
-        // Controls
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(onClick = { Gate.live = !Gate.live }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (Gate.liveState) "Pause" else "Go live")
-            }
-            Button(
-                onClick = { Gate.requestCapture() },
-                enabled = granted && ModelSetup.ready && !Solver.busy,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            ) { Text("Solve now") }
-            OutlinedButton(onClick = { torch = !torch }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (torch) "Light off" else "Light")
-            }
-        }
-
-        // Answer, or what to do first
-        if (!ModelSetup.ready) {
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                ModelPanel()
-            }
-        } else if (current != null) {
-            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                AnswerCard(current, Prefs.quiz)
-            }
         } else {
-            Text(
-                if (Prefs.autoSolve) "Point at a practice question and hold steady. The answer appears here."
-                else "Point at a practice question and tap Solve now.",
-                color = ink.mute,
-                fontSize = 15.sp,
-                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
-            )
+            Column(Modifier.fillMaxSize()) {
+                TopBar()
+                camera(Modifier.fillMaxWidth().weight(if (Solver.current == null) 1f else 0.8f).padding(horizontal = 12.dp))
+                controls()
+                if (ModelSetup.ready && Solver.current == null) Content(Modifier.fillMaxWidth()) else Content(Modifier.fillMaxWidth().weight(1f))
+            }
         }
+    }
+}
+
+@Composable
+private fun TopBar() {
+    val ink = LocalInk.current
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Study Lens", fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1)
+        Text(
+            Prefs.exam.label,
+            Modifier.padding(start = 10.dp).background(ink.card, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+            fontSize = 13.sp,
+            color = ink.mute,
+            maxLines = 1,
+        )
+        Box(Modifier.weight(1f))
+        TextButton(onClick = { Nav.screen = Screen.History }) { Text("History") }
+        TextButton(onClick = { Nav.screen = Screen.Settings }) { Text("Settings") }
+    }
+}
+
+@Composable
+private fun CameraPane(modifier: Modifier, granted: Boolean, torch: Boolean, askCamera: () -> Unit) {
+    val context = LocalContext.current
+    Box(modifier.clip(RoundedCornerShape(18.dp)).background(Color.Black)) {
+        if (granted) {
+            LiveCamera(Modifier.fillMaxSize(), torch) { file, forced -> Solver.solve(context.applicationContext, file, forced) }
+            Brackets()
+        } else {
+            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Study Lens needs the camera to read your practice questions. Frames stay on your phone.", color = Color.White, textAlign = TextAlign.Center)
+                Button(onClick = askCamera, modifier = Modifier.padding(top = 12.dp)) { Text("Allow camera") }
+            }
+        }
+        StatusPill(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp, start = 12.dp, end = 12.dp))
+    }
+}
+
+@Composable
+private fun Controls(granted: Boolean, torch: Boolean, setTorch: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedButton(onClick = { Gate.live = !Gate.live }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(if (Gate.liveState) "Pause" else "Go live", maxLines = 1)
+        }
+        Button(
+            onClick = { Gate.requestCapture() },
+            enabled = granted && ModelSetup.ready && !Solver.busy,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) { Text("Solve now", maxLines = 1) }
+        OutlinedButton(onClick = { setTorch(!torch) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(if (torch) "Light off" else "Light", maxLines = 1)
+        }
+    }
+}
+
+/** The answer, the model setup, or a hint, under (or beside) the camera. */
+@Composable
+private fun Content(modifier: Modifier) {
+    val ink = LocalInk.current
+    val current = Solver.current
+    when {
+        !ModelSetup.ready -> Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) { ModelPanel() }
+        current != null -> Box(modifier.verticalScroll(rememberScrollState())) { AnswerCard(current, Prefs.quiz) }
+        else -> Text(
+            if (Prefs.autoSolve) "Point at a practice question and hold steady. The answer appears here."
+            else "Point at a practice question and tap Solve now.",
+            modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+            color = ink.mute,
+            fontSize = 15.sp,
+        )
     }
 }
 

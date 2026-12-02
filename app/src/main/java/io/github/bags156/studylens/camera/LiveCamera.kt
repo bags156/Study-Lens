@@ -60,7 +60,7 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
         // The screen stays in portrait, so follow how the phone is physically held: turn it sideways to fit a
         // laptop screen and the frames still come out with the text upright.
         val analysisRef = arrayOfNulls<ImageAnalysis>(1)
-        var held = Surface.ROTATION_0
+        var held = ContextCompat.getDisplayOrDefault(context).rotation
         val orientation = object : OrientationEventListener(context) {
             override fun onOrientationChanged(degrees: Int) {
                 if (degrees == OrientationEventListener.ORIENTATION_UNKNOWN) return
@@ -81,7 +81,10 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                 .setResolutionStrategy(ResolutionStrategy(Size(1600, 1200), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
                 .build()
-            val preview = Preview.Builder().setResolutionSelector(selector).build()
+            val preview = Preview.Builder()
+                .setResolutionSelector(selector)
+                .setTargetRotation(ContextCompat.getDisplayOrDefault(context).rotation)
+                .build()
             preview.setSurfaceProvider(view.surfaceProvider)
             val analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(selector)

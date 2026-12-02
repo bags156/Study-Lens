@@ -65,7 +65,9 @@ object Solver {
     private fun photo(context: Context) = File(context.filesDir, "current.jpg")
 
     /** A frame from the camera. [forced] is a Solve now tap: answer even if it's the same question. */
-    fun solve(context: Context, frame: File, forced: Boolean) {
+    fun solve(ctx: Context, frame: File, forced: Boolean) {
+        // The app context: the screen may rotate (and the activity restart) while Gemma works.
+        val context = ctx.applicationContext
         if (busy || !ModelSetup.ready) {
             Gate.busy = false
             frame.delete()
@@ -146,7 +148,8 @@ object Solver {
         status = Status.Idle
     }
 
-    fun doubleCheck(context: Context) {
+    fun doubleCheck(ctx: Context) {
+        val context = ctx.applicationContext
         val s = current ?: return
         if (s.check is Check.Running) return
         set(context, s.id, Check.Running)
