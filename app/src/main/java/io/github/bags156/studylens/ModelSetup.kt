@@ -61,7 +61,7 @@ object ModelSetup {
 
     fun switchModel(context: Context, m: GemmaModel) {
         if (downloading) cancel(context)
-        Prefs.setGemmaModel(m)
+        Prefs.updateGemmaModel(m)
         refresh(context)
     }
 

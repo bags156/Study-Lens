@@ -60,21 +60,21 @@ object Prefs {
         GemmaEngine.useGpu = gpu
     }
 
-    fun setExam(e: Exam) { exam = e; sp.edit().putString("exam", e.key).apply() }
-    fun setAutoSolve(on: Boolean) { autoSolve = on; sp.edit().putBoolean("autoSolve", on).apply() }
-    fun setQuiz(on: Boolean) { quiz = on; sp.edit().putBoolean("quiz", on).apply() }
-    fun setGeminiKey(k: String) { geminiKey = k.trim(); sp.edit().putString("geminiKey", geminiKey).apply() }
-    fun setGeminiModel(m: String) { geminiModel = m.trim(); sp.edit().putString("geminiModel", geminiModel).apply() }
-    fun setAutoCheck(on: Boolean) { autoCheck = on; sp.edit().putBoolean("autoCheck", on).apply() }
+    fun updateExam(e: Exam) { exam = e; sp.edit().putString("exam", e.key).apply() }
+    fun updateAutoSolve(on: Boolean) { autoSolve = on; sp.edit().putBoolean("autoSolve", on).apply() }
+    fun updateQuiz(on: Boolean) { quiz = on; sp.edit().putBoolean("quiz", on).apply() }
+    fun updateGeminiKey(k: String) { geminiKey = k.trim(); sp.edit().putString("geminiKey", geminiKey).apply() }
+    fun updateGeminiModel(m: String) { geminiModel = m.trim(); sp.edit().putString("geminiModel", geminiModel).apply() }
+    fun updateAutoCheck(on: Boolean) { autoCheck = on; sp.edit().putBoolean("autoCheck", on).apply() }
 
-    fun setGemmaModel(m: GemmaModel) {
+    fun updateGemmaModel(m: GemmaModel) {
         gemmaModel = m
         sp.edit().putString("gemmaModel", m.key).apply()
         GemmaEngine.close()
         GemmaEngine.model = m
     }
 
-    fun setGpu(on: Boolean) {
+    fun updateGpu(on: Boolean) {
         gpu = on
         sp.edit().putBoolean("gpu", on).apply()
         GemmaEngine.close()

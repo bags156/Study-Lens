@@ -70,12 +70,12 @@ fun SettingsScreen() {
         Heading("Exam")
         Text("Sets how questions are framed and which part of the 2025 tax sheet Gemma gets.", color = ink.mute, fontSize = 14.sp)
         Exam.entries.forEach { e ->
-            Choice(e.label, Prefs.exam == e) { Prefs.setExam(e) }
+            Choice(e.label, Prefs.exam == e) { Prefs.updateExam(e) }
         }
 
         Heading("Live view")
-        Toggle("Answer when I hold steady", "Off: only answer when you tap Solve now.", Prefs.autoSolve) { Prefs.setAutoSolve(it) }
-        Toggle("Let me answer first", "Hides the answer until you tap a choice.", Prefs.quiz) { Prefs.setQuiz(it) }
+        Toggle("Answer when I hold steady", "Off: only answer when you tap Solve now.", Prefs.autoSolve) { Prefs.updateAutoSolve(it) }
+        Toggle("Let me answer first", "Hides the answer until you tap a choice.", Prefs.quiz) { Prefs.updateQuiz(it) }
 
         Heading("On-device model")
         ModelPanel(showChoice = true)
@@ -111,7 +111,7 @@ fun ModelPanel(showChoice: Boolean = false) {
         GemmaModel.entries.forEach { m ->
             Choice("Gemma 4 ${m.label}", Prefs.gemmaModel == m, m.note) { ModelSetup.switchModel(context, m) }
         }
-        Toggle("Use the GPU", "Much faster on Snapdragon. Turn off if Gemma crashes.", Prefs.gpu) { Prefs.setGpu(it) }
+        Toggle("Use the GPU", "Much faster on Snapdragon. Turn off if Gemma crashes.", Prefs.gpu) { Prefs.updateGpu(it) }
     }
 
     when (val st = ModelSetup.state) {
@@ -173,7 +173,7 @@ private fun GeminiPanel() {
     )
     OutlinedTextField(
         value = key,
-        onValueChange = { key = it; Prefs.setGeminiKey(it) },
+        onValueChange = { key = it; Prefs.updateGeminiKey(it) },
         label = { Text("Gemini API key") },
         singleLine = true,
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
@@ -188,13 +188,13 @@ private fun GeminiPanel() {
     }
     OutlinedTextField(
         value = model,
-        onValueChange = { model = it; Prefs.setGeminiModel(it) },
+        onValueChange = { model = it; Prefs.updateGeminiModel(it) },
         label = { Text("Model") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
     Toggle("Double-check automatically when Gemma isn't sure", "Uses one free-tier request per low-confidence answer.", Prefs.autoCheck) {
-        Prefs.setAutoCheck(it)
+        Prefs.updateAutoCheck(it)
     }
 }
 
