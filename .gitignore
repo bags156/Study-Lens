@@ -1,0 +1,12 @@
+# Gradle / Android
+.gradle/
+build/
+/local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+# model files are downloaded on the phone, never committed
+*.litertlm

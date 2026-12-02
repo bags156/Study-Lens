@@ -1,0 +1,58 @@
+## GENERAL
+TAX LAW REFERENCE, TAX YEAR 2025 (law through Dec 31, 2025, including the One Big Beautiful Bill Act, P.L. 119-21, signed July 4, 2025). These figures override anything you remember. If the question gives its own figures or a different year, follow the question.
+- Rates (10/12/22/24/32/35/37%) made permanent. Personal exemption stays $0.
+- Standard deduction 2025 (raised by OBBBA): Single/MFS $15,750; MFJ/QSS $31,500; HoH $23,625. Additional aged/blind: $1,600 each (married), $2,000 (single or HoH). Dependent: greater of $1,350 or earned income + $450.
+- Brackets 2025, Single: 10% to $11,925; 12% to $48,475; 22% to $103,350; 24% to $197,300; 32% to $250,525; 35% to $626,350; 37% above.
+- Brackets 2025, MFJ: 10% to $23,850; 12% to $96,950; 22% to $206,700; 24% to $394,600; 32% to $501,050; 35% to $751,600; 37% above.
+- Brackets 2025, HoH: 10% to $17,000; 12% to $64,850; 22% to $103,350; 24% to $197,300; 32% to $250,500; 35% to $626,350; 37% above. MFS: as Single except 35% ends at $375,800.
+- Estates and trusts 2025: 10% to $3,150; 24% to $11,450; 35% to $15,650; 37% above.
+- Long-term gains 0% up to taxable income: $48,350 single/MFS, $96,700 MFJ, $64,750 HoH, $3,250 trusts. 15% up to: $533,400 single, $600,050 MFJ, $566,700 HoH, $300,000 MFS, $15,900 trusts.
+- Form 1099-K (OBBBA, retroactive): required only if payments exceed $20,000 AND more than 200 transactions.
+- Form 1099-NEC/MISC threshold stays $600 for payments in 2025 ($2,000 starts with payments after Dec 31, 2025).
+- Standard mileage 2025: business 70 cents, medical 21 cents, charity 14 cents.
+- Social Security wage base 2025: $176,100.
+
+## PART1
+INDIVIDUALS, TAX YEAR 2025
+- Senior deduction (new, 2025-2028): up to $6,000 per person age 65+ (born before Jan 2, 1961) with a valid SSN; $12,000 if both spouses qualify. Phases out at 6% of MAGI over $75,000 ($150,000 MFJ). Married must file jointly. Allowed with standard deduction or itemizing.
+- No tax on tips (new, 2025-2028): deduct up to $25,000 of qualified tips. Phases out over MAGI $150,000 ($300,000 MFJ). Valid SSN; married must file jointly.
+- No tax on overtime (new, 2025-2028): deduct up to $12,500 of qualified overtime premium ($25,000 MFJ). Phases out over MAGI $150,000 ($300,000 MFJ). Valid SSN; married must file jointly.
+- Car loan interest (new, 2025-2028): up to $10,000 of interest on a loan for a new personal-use vehicle bought in 2025 with final assembly in the U.S. Phases out over MAGI $100,000 ($200,000 MFJ).
+- These four are deductions from AGI available without itemizing (they do not reduce AGI).
+- SALT itemized deduction cap: $40,000 ($20,000 MFS) for 2025. Reduced by 30% of MAGI over $500,000 ($250,000 MFS), never below $10,000 ($5,000 MFS).
+- Child tax credit 2025: $2,200 per qualifying child (under 17); refundable additional CTC up to $1,700. Taxpayer (or a spouse on a joint return) needs a valid SSN. Credit for other dependents: $500. Phase-out starts at MAGI $400,000 MFJ, $200,000 others.
+- Adoption credit 2025: $17,280 max; up to $5,000 refundable (new); phase-out MAGI $259,190 to $299,190.
+- EITC 2025 max credit: $649 (no child), $4,328 (1), $7,152 (2), $8,046 (3+). Investment income limit $11,950.
+- AMT 2025 exemption: $88,100 single/HoH, $137,000 MFJ, $68,500 MFS; phase-out begins $626,350 ($1,252,700 MFJ). 28% rate above $239,100 ($119,550 MFS).
+- Kiddie tax: unearned income over $2,700 taxed at parent's rate ($1,350 + $1,350).
+- Retirement 2025: 401(k)/403(b)/TSP $23,500; catch-up $7,500 at 50+, $11,250 at ages 60-63. IRA $7,000 + $1,000 catch-up. Roth IRA phase-out MAGI $150,000-$165,000 single, $236,000-$246,000 MFJ.
+- Traditional IRA deduction phase-out when covered at work: $79,000-$89,000 single/HoH, $126,000-$146,000 MFJ; spouse-only covered $236,000-$246,000.
+- HSA 2025: $4,300 self-only, $8,550 family, +$1,000 at 55+. Telehealth before the deductible no longer breaks HSA eligibility (plan years from Jan 1, 2025). Health FSA $3,300.
+- Mortgage interest: $750,000 acquisition debt limit made permanent. Miscellaneous itemized deductions remain disallowed for 2025.
+- Clean vehicle credits (30D, 25E): none for vehicles acquired after Sept 30, 2025. 25C (home improvement) ends for property placed in service after Dec 31, 2025; 25D ends for expenditures after Dec 31, 2025. Both still allowed for qualifying 2025 items.
+- Starting 2026 only (do NOT apply to 2025): $1,000/$2,000 charitable deduction for non-itemizers; 50% dependent care credit rate; Trump account contributions (from July 4, 2026); $15M estate exclusion.
+- Gift and estate 2025: annual exclusion $19,000 per donee ($190,000 to a non-citizen spouse); basic exclusion $13,990,000.
+- Foreign earned income exclusion 2025: $130,000.
+
+## PART2
+BUSINESSES, TAX YEAR 2025
+- Bonus depreciation: 100% (permanent) for qualified property acquired AND placed in service after Jan 19, 2025. Property acquired before Jan 20, 2025 and placed in service in 2025: 40%.
+- New 100% allowance for qualified production property (168(n)): construction begins after Jan 19, 2025 and placed in service after July 4, 2025.
+- Section 179 (tax years beginning 2025): $2,500,000 limit, reduced dollar for dollar once section 179 property placed in service exceeds $4,000,000.
+- Domestic research and experimental costs (new 174A): deductible currently for tax years beginning after Dec 31, 2024, or elect to amortize over at least 60 months. Foreign research: still amortized over 15 years.
+- Section 163(j) business interest limit: adjusted taxable income again computed before depreciation and amortization (EBITDA basis) for tax years beginning after Dec 31, 2024.
+- QBI deduction (199A): 20%, made permanent. 2025 threshold $197,300 ($394,600 MFJ); phase-in range ends $247,300 ($494,600 MFJ).
+- Excess business loss limit 2025: $313,000 ($626,000 MFJ).
+- Corporate rate: flat 21%.
+- Employer educational assistance: $5,250 exclusion, which can include payments on the employee's student loans.
+- Information returns: 1099-NEC/MISC threshold $600 for 2025 payments; $2,000 for payments after Dec 31, 2025. Form 1099-K: $20,000 and more than 200 transactions.
+
+## PART3
+REPRESENTATION, PRACTICE AND PROCEDURES
+- Circular 230 governs practice before the IRS; EAs have unlimited representation rights.
+- Penalty amounts for returns and statements due in 2026 (Rev. Proc. 2024-40):
+- Failure to file (6651(a)) minimum when over 60 days late: lesser of $525 or 100% of the tax due.
+- Preparer (6695): $65 per failure to furnish a copy, sign, include a PTIN, or keep a copy or list; max $32,500 per type per year. Negotiating a refund check: $650 per check. Due diligence failure (EITC, CTC/ODC, AOTC, HoH): $650 per failure.
+- Information returns (6721) and payee statements (6722): $340 per return; $60 if corrected within 30 days; $130 if corrected by Aug 1.
+- Late partnership return (6698) and S corporation return (6699): $255 per partner or shareholder per month, up to 12 months.
+- If a question's answer depends on a penalty amount, use the figures above unless the question gives its own.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Viewfinder corners around an answer bubble, with a red-pen check. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FF15171B" android:pathData="M32,32h12v3h-9v9h-3z" />
+    <path android:fillColor="#FF15171B" android:pathData="M76,32h-12v3h9v9h3z" />
+    <path android:fillColor="#FF15171B" android:pathData="M32,76h12v-3h-9v-9h-3z" />
+    <path android:fillColor="#FF15171B" android:pathData="M76,76h-12v-3h9v-9h3z" />
+    <path android:fillColor="#FF15171B" android:pathData="M46,54m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
+    <path
+        android:strokeColor="#FFC8102E"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M58,54l5,6l11,-14" />
+</vector>
