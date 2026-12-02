@@ -108,6 +108,10 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
 
+    // Reads the page text on the phone (model bundled in the app; nothing is sent anywhere)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.android.gms:play-services-tasks:18.2.0")
+
     // Gemma 4 run on the phone by LiteRT-LM (same runtime as Daily Facts)
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.0")
 

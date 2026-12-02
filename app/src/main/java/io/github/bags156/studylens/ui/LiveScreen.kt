@@ -178,7 +178,7 @@ private fun StatusPill(modifier: Modifier) {
         !ModelSetup.ready -> "Set up Gemma 4 below to start"
         status is Solver.Status.Reading -> {
             val secs = ((now - status.sinceMs) / 1000).coerceAtLeast(0)
-            if (status.firstLoad) "Loading Gemma 4, then reading… ${secs}s" else "Reading the question… ${secs}s"
+            if (status.firstLoad && status.phase == "Working it out") "Loading Gemma 4, then working it out… ${secs}s" else "${status.phase}… ${secs}s"
         }
         status is Solver.Status.Note -> status.message
         !Gate.liveState -> "Paused. Tap Solve now, or Go live."

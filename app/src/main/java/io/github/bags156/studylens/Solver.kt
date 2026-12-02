@@ -9,6 +9,8 @@ import io.github.bags156.studylens.ai.Answer
 import io.github.bags156.studylens.ai.Exam
 import io.github.bags156.studylens.ai.Gemini
 import io.github.bags156.studylens.ai.GemmaEngine
+import io.github.bags156.studylens.ai.PageReader
+import io.github.bags156.studylens.ai.PageText
 import io.github.bags156.studylens.ai.Prompts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,13 +37,19 @@ data class Solved(
     val picked: String? = null,
     /** True when the photo is still on the phone (only for the latest question). */
     val hasPhoto: Boolean = false,
-)
+    /** Choices the model listed that aren't in the page text: it may have filled them in. */
+    val missing: List<String> = emptyList(),
+    /** The page as read by OCR (empty when the photo was read directly). */
+    val page: String = "",
+) {
+    val doubtful: Boolean get() = local.isLow || missing.isNotEmpty() || (local.answer.isEmpty() && local.answerText.isBlank())
+}
 
 /** Runs the questions the camera hands over, one at a time, and keeps the current card. */
 object Solver {
     sealed class Status {
         data object Idle : Status()
-        data class Reading(val sinceMs: Long, val firstLoad: Boolean) : Status()
+        data class Reading(val sinceMs: Long, val firstLoad: Boolean, val phase: String) : Status()
         data class Note(val message: String) : Status()
     }
 
@@ -64,16 +72,28 @@ object Solver {
             return
         }
         val exam = Prefs.exam
-        status = Status.Reading(SystemClock.elapsedRealtime(), firstLoad = !GemmaEngine.loaded)
+        val start = SystemClock.elapsedRealtime()
+        val firstLoad = !GemmaEngine.loaded
+        status = Status.Reading(start, firstLoad, "Reading the page")
         scope.launch {
             try {
-                val reply = GemmaEngine.ask(context, Prompts.system(context, exam), frame, Prompts.USER)
+                // On-device OCR first: exact text, any orientation, and a check on the answer choices.
+                val page = PageReader.read(frame)
+                val useText = page.text.count { it.isLetterOrDigit() } >= 60
+                status = Status.Reading(start, firstLoad, "Working it out")
+                val reply = if (useText) {
+                    GemmaEngine.ask(context, Prompts.system(context, exam), null, Prompts.fromPage(page.text))
+                } else {
+                    GemmaEngine.ask(context, Prompts.system(context, exam), page.image, Prompts.USER)
+                }
                 val a = Answer.parse(reply)
+                val missing = if (useText) PageText.missingChoices(a, page.text) else emptyList()
+                val text = if (useText) page.text else ""
                 val shown = current
                 when {
                     // A Solve now tap whose reply didn't follow the format: show the reply as it is.
                     forced && a.none.isEmpty() && a.question.isBlank() && a.raw.isNotBlank() -> {
-                        show(context, frame, Solved(now(), now(), exam, a, hasPhoto = true))
+                        show(context, page.image, Solved(now(), now(), exam, a, hasPhoto = true, page = text))
                     }
                     !a.readable -> {
                         status = Status.Note(a.none.ifBlank { "Couldn't find a question there. Move closer and hold steady." })
@@ -82,7 +102,7 @@ object Solver {
                         status = Status.Idle
                     }
                     else -> {
-                        show(context, frame, Solved(now(), now(), exam, a, hasPhoto = true))
+                        show(context, page.image, Solved(now(), now(), exam, a, hasPhoto = true, missing = missing, page = text))
                     }
                 }
                 Unit
@@ -102,7 +122,7 @@ object Solver {
         current = s
         status = Status.Idle
         History.add(context, s.copy(hasPhoto = false))
-        if (Prefs.autoCheck && Prefs.geminiKey.isNotBlank() && (s.local.isLow || s.local.answer.isEmpty() && s.local.answerText.isEmpty())) {
+        if (Prefs.autoCheck && Prefs.geminiKey.isNotBlank() && s.doubtful) {
             doubleCheck(context)
         }
     }
@@ -133,8 +153,12 @@ object Solver {
         val model = Prefs.geminiModel.ifBlank { Gemini.DEFAULT_MODEL }
         scope.launch {
             val result = try {
-                val image = if (s.hasPhoto) photo(context) else null
-                val user = if (image != null && image.exists()) Prompts.USER else Prompts.textOnly(s.local)
+                val image = if (s.hasPhoto) photo(context).takeIf { it.exists() } else null
+                val user = when {
+                    image != null -> Prompts.photoAndPage(s.page)
+                    s.page.isNotBlank() -> Prompts.fromPage(s.page)
+                    else -> Prompts.textOnly(s.local)
+                }
                 val reply = Gemini.ask(Prefs.geminiKey, model, Prompts.system(context, s.exam), image, user)
                 Check.Done(Answer.parse(reply), model)
             } catch (t: Throwable) {

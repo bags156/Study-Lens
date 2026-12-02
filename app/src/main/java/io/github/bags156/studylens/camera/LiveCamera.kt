@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Size
+import android.view.OrientationEventListener
+import android.view.Surface
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -55,6 +57,23 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
         val executor = Executors.newSingleThreadExecutor()
         val main = Handler(Looper.getMainLooper())
         val watch = SceneWatch()
+        // The screen stays in portrait, so follow how the phone is physically held: turn it sideways to fit a
+        // laptop screen and the frames still come out with the text upright.
+        val analysisRef = arrayOfNulls<ImageAnalysis>(1)
+        var held = Surface.ROTATION_0
+        val orientation = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(degrees: Int) {
+                if (degrees == OrientationEventListener.ORIENTATION_UNKNOWN) return
+                held = when (degrees) {
+                    in 45 until 135 -> Surface.ROTATION_270
+                    in 135 until 225 -> Surface.ROTATION_180
+                    in 225 until 315 -> Surface.ROTATION_90
+                    else -> Surface.ROTATION_0
+                }
+                analysisRef[0]?.targetRotation = held
+            }
+        }
+        orientation.enable()
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
@@ -68,7 +87,9 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
                 .setResolutionSelector(selector)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                .setTargetRotation(held)
                 .build()
+            analysisRef[0] = analysis
             var lastState = watch.state
             analysis.setAnalyzer(executor) { image ->
                 var handing = false
@@ -104,6 +125,8 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
         }, ContextCompat.getMainExecutor(context))
 
         onDispose {
+            orientation.disable()
+            analysisRef[0] = null
             runCatching { if (future.isDone) future.get().unbindAll() }
             holder[0] = null
             executor.shutdown()

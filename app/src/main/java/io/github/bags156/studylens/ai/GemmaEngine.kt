@@ -66,8 +66,8 @@ object GemmaEngine {
 
     fun installed(context: Context, m: GemmaModel = model): Boolean = modelFile(context, m).let { it.exists() && it.length() > 500_000_000L }
 
-    /** Answers about one photo. Blocking work runs on the IO dispatcher; one request at a time. */
-    suspend fun ask(context: Context, system: String, image: File, user: String, maxTokens: Int = 1200): String = withContext(Dispatchers.IO) {
+    /** Answers from the page text, or from the photo when [image] is given. IO dispatcher; one request at a time. */
+    suspend fun ask(context: Context, system: String, image: File?, user: String, maxTokens: Int = 1200): String = withContext(Dispatchers.IO) {
         lock.withLock {
             val e = engine ?: open(context).also { engine = it }
             val config = ConversationConfig(
@@ -78,7 +78,12 @@ object GemmaEngine {
             mark(context, "run-$backendName")
             try {
                 e.createConversation(config).use { c ->
-                    c.sendMessage(Contents.of(Content.ImageFile(image.absolutePath), Content.Text(user))).toString()
+                    val message = if (image != null) {
+                        Contents.of(Content.ImageFile(image.absolutePath), Content.Text(user))
+                    } else {
+                        Contents.of(Content.Text(user))
+                    }
+                    c.sendMessage(message).toString()
                 }
             } finally {
                 mark(context, null)

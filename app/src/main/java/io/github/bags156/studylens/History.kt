@@ -34,6 +34,8 @@ object History {
                     local = Answer.parse(o.optString("localRaw")),
                     check = if (checkRaw.isNotEmpty()) Check.Done(Answer.parse(checkRaw), o.optString("checkModel")) else Check.None,
                     picked = o.optString("picked").ifEmpty { null },
+                    missing = o.optString("missing").split(",").filter { it.isNotBlank() },
+                    page = o.optString("page"),
                 )
             }
         }
@@ -48,6 +50,8 @@ object History {
                 .put("exam", s.exam.key)
                 .put("localRaw", s.local.raw)
                 .put("picked", s.picked ?: "")
+                .put("missing", s.missing.joinToString(","))
+                .put("page", s.page)
             val c = s.check
             if (c is Check.Done) o.put("checkRaw", c.answer.raw).put("checkModel", c.model)
             arr.put(o)

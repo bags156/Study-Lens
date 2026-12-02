@@ -69,10 +69,25 @@ fun AnswerCard(s: Solved, quiz: Boolean) {
 
         Text(a.question, Modifier.padding(top = 8.dp, bottom = 12.dp), fontFamily = Serif, fontSize = 18.sp, lineHeight = 26.sp)
 
+        if (s.missing.isNotEmpty()) {
+            val list = s.missing.joinToString(" and ")
+            val one = s.missing.size == 1
+            val pickedMissing = a.answer in s.missing
+            Text(
+                (if (pickedMissing) "Don't trust this answer. " else "") +
+                    "Choice $list ${if (one) "isn't" else "aren't"} on the page, so Gemma may have made ${if (one) "it" else "them"} up. " +
+                    "Get every choice in view (scroll down or zoom out on the screen) and try again.",
+                Modifier.fillMaxWidth().padding(bottom = 12.dp).border(1.5.dp, ink.red, RoundedCornerShape(12.dp)).padding(12.dp),
+                color = ink.red,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+            )
+        }
+
         a.choices.forEach { c ->
             val right = !hidden && c.label == a.answer
             val wrong = !hidden && s.picked == c.label && c.label != a.answer
-            ChoiceRow(c.label, c.text, right, wrong, enabled = hidden) { Solver.pick(context, c.label) }
+            ChoiceRow(c.label, c.text, right, wrong, enabled = hidden, unseen = c.label in s.missing) { Solver.pick(context, c.label) }
             Spacer(Modifier.height(8.dp))
         }
 
@@ -125,7 +140,7 @@ fun AnswerCard(s: Solved, quiz: Boolean) {
 }
 
 @Composable
-private fun ChoiceRow(label: String, text: String, right: Boolean, wrong: Boolean, enabled: Boolean, onPick: () -> Unit) {
+private fun ChoiceRow(label: String, text: String, right: Boolean, wrong: Boolean, enabled: Boolean, unseen: Boolean, onPick: () -> Unit) {
     val ink = LocalInk.current
     val border = when {
         right -> ink.ink
@@ -160,7 +175,10 @@ private fun ChoiceRow(label: String, text: String, right: Boolean, wrong: Boolea
                 textDecoration = if (wrong) TextDecoration.LineThrough else null,
             )
         }
-        Text(text, Modifier.weight(1f).padding(start = 12.dp), fontSize = 16.sp, lineHeight = 22.sp)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(text, fontSize = 16.sp, lineHeight = 22.sp, color = if (unseen) ink.mute else ink.ink)
+            if (unseen) Text("Not on the page", color = ink.red, fontSize = 12.sp)
+        }
         if (right) {
             Text("✓", color = ink.red, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp).rotate(-8f))
         }
