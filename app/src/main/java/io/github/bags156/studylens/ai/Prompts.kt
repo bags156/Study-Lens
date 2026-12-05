@@ -58,12 +58,12 @@ object Prompts {
      * the full format's length, so it arrives in seconds. The full breakdown is asked for only on demand.
      */
     const val QUICK = """Reply in exactly this format, plain text, no markdown, each tag at the start of a line, and keep it short:
-WORK: one line: the rule, any calculation, then a few words on each choice (for example: A too low, leaves out X; B correct; C ...)
+WORK: one line: the rule, any calculation, then a few words on each choice
 ANSWER: the letter of the one correct choice (or the answer itself if there are no choices)
 ANSWER_TEXT: the correct answer in words or as a figure
 CONFIDENCE: high, medium or low
 WHY: 2 or 3 short sentences on why it is correct
-RULE: the governing authority, for example IRC section 164
+RULE: the governing authority (the Code section, regulation or IRS publication)
 QUESTION: the sentence of the question that asks what to find
 Exactly one choice is correct. Read the question for NOT, EXCEPT, LEAST or MOST, and if several choices look right, pick the single best one.
 If there is no practice question in the text, reply with one line only: NONE: what to change (closer, steadier, more light).
@@ -93,10 +93,10 @@ Say CONFIDENCE: low if the text is unclear, a choice seems cut off, or you are u
      */
     const val BLIND = """Reply in exactly this format, plain text, no markdown, each tag at the start of a line:
 WORK: one line: the rule and the full calculation
-RESULT: the final answer as a single figure, for example 3,500 or 15%
+RESULT: the final answer as a single figure
 CONFIDENCE: high, medium or low
 WHY: 2 or 3 short sentences on why
-RULE: the governing authority, for example IRC section 164
+RULE: the governing authority (the Code section, regulation or IRS publication)
 QUESTION: the sentence of the question that asks what to find
 The answer choices were removed on purpose: work the answer out from the facts alone.
 If the question can't be answered with a figure, write RESULT: none.
@@ -173,7 +173,7 @@ ANSWER_TEXT: the correct answer in words or as a figure
 CONFIDENCE: high, medium or low
 WHY: 2 to 4 plain sentences on why it is correct
 NOT_B: why choice B is wrong (one NOT_ line for each wrong choice, using its letter)
-RULE: the governing authority, for example IRC section 121, ASC 842, AU-C 240 or Circular 230 section 10.29
+RULE: the governing authority (the Code section, regulation, standard or Circular 230 section)
 TAKEAWAY: one sentence to remember on exam day
 If no question is readable, reply with one line only: NONE: what to change (closer, steadier, more light).
 Never invent answer choices. If some choices are cut off, list only the visible ones and say CONFIDENCE: low.

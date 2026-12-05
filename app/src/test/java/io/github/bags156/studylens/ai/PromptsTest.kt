@@ -26,6 +26,16 @@ class PromptsTest {
     }
 
     @Test
+    fun formatsHaveNoExampleAnswersToCopy() {
+        // Small models copy examples: "B correct" pulled answers toward B, "3,500" toward that figure.
+        listOf(Prompts.QUICK, Prompts.BLIND, Prompts.FORMAT).forEach { f ->
+            val body = f.lines().filterNot { it.startsWith("A) ") || it.startsWith("B) ") || it.startsWith("NOT_") }.joinToString("\n")
+            assertTrue(f, !Regex("""\b[A-F] correct""").containsMatchIn(body))
+            assertTrue(f, !Regex("""\d""").containsMatchIn(body.replace("2 or 3", "").replace("2 to 4", "").replace("230", "")))
+        }
+    }
+
+    @Test
     fun sheetStaysSmallEnoughForThePhone() {
         // Roughly 4 characters a token: keep each exam's slice well under ~2,500 tokens so prefill stays quick.
         val p = Prompts.splitSheet(sheet)
