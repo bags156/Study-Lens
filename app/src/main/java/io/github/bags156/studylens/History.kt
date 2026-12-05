@@ -44,6 +44,8 @@ object History {
                     check = if (checkRaw.isNotEmpty()) Check.Done(Answer.parse(checkRaw), o.optString("checkModel")) else Check.None,
                     picked = o.optString("picked").ifEmpty { null },
                     missing = o.optString("missing").split(",").filter { it.isNotBlank() },
+                    blind = o.optString("blind"),
+                    matched = if (o.has("matched")) o.getBoolean("matched") else null,
                     page = o.optString("page"),
                 )
             }
@@ -61,6 +63,8 @@ object History {
                 .put("picked", s.picked ?: "")
                 .put("missing", s.missing.joinToString(","))
                 .put("explainRaw", s.explainRaw)
+                .put("blind", s.blind)
+                .also { o -> s.matched?.let { o.put("matched", it) } }
                 .put("choices", JSONArray().also { arr -> s.local.choices.forEach { arr.put(JSONObject().put("l", it.label).put("t", it.text)) } })
                 .put("page", s.page)
             val c = s.check

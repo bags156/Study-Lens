@@ -74,37 +74,80 @@ object PageText {
      * "(B) Form W-2", "c. Schedule C"). A row between two choices that isn't itself a choice is taken as
      * the previous choice wrapping onto a second line. Empty when fewer than two are found.
      */
-    fun choices(page: String): List<Choice> {
+    fun choices(page: String): List<Choice> = split(page).first
+
+    /** The page with its choice rows taken out: the question alone, for solving without seeing the choices. */
+    fun stem(page: String): String = split(page).second
+
+    /** Choices, and the page text without the rows they came from. */
+    fun split(page: String): Pair<List<Choice>, String> {
         val rows = page.lines().map { it.trim() }.filter { it.isNotEmpty() }
         var best = emptyList<Choice>()
+        var bestRows = emptySet<Int>()
         var run = mutableListOf<Pair<String, StringBuilder>>()
-        var pending = mutableListOf<String>()
+        var runRows = mutableSetOf<Int>()
+        var pending = mutableListOf<Int>()
         fun close() {
-            if (run.size >= 2 && run.size > best.size) best = run.map { Choice(it.first, it.second.toString().trim()) }
+            if (run.size >= 2 && run.size > best.size) {
+                best = run.map { Choice(it.first, it.second.toString().trim()) }
+                bestRows = runRows.toSet()
+            }
             run = mutableListOf()
+            runRows = mutableSetOf()
             pending = mutableListOf()
         }
-        for (row in rows) {
+        rows.forEachIndexed { i, row ->
             val m = choiceRow.find(row)
             val letter = m?.groupValues?.get(1)?.uppercase()
             val expected = ('A' + run.size).toString()
             when {
                 letter != null && letter == expected -> {
                     // Rows between the previous choice and this one were that choice wrapping.
-                    run.lastOrNull()?.second?.let { sb -> pending.forEach { sb.append(' ').append(it) } }
+                    run.lastOrNull()?.second?.let { sb -> pending.forEach { j -> sb.append(' ').append(rows[j]) } }
+                    runRows += pending
                     pending = mutableListOf()
                     run += letter to StringBuilder(m!!.groupValues[2].trim())
+                    runRows += i
                 }
                 letter == "A" -> {
                     close()
                     run += "A" to StringBuilder(m!!.groupValues[2].trim())
+                    runRows += i
                 }
-                run.isNotEmpty() && pending.size < 2 -> pending += row
+                run.isNotEmpty() && pending.size < 2 -> pending += i
                 else -> close()
             }
         }
         close()
-        return best
+        val stem = rows.filterIndexed { i, _ -> i !in bestRows }.joinToString("\n")
+        return best to stem
+    }
+
+    /** One amount in a piece of text: "$3,500" → 3500.0, "(1,200)" → -1200.0, "15%" → 15.0. Null if none or several. */
+    fun amount(s: String): Double? {
+        val found = Regex("""(\(?)-?\$?\s?(\d[\d,]*(?:\.\d+)?)\)?""").findAll(s).toList()
+        val nums = found.filter { it.groupValues[2].replace(",", "").isNotEmpty() }
+        if (nums.size != 1) return null
+        val m = nums[0]
+        val v = m.groupValues[2].replace(",", "").toDoubleOrNull() ?: return null
+        val negative = m.value.trimStart().startsWith("-") || m.groupValues[1] == "(" && m.value.endsWith(")")
+        return if (negative) -v else v
+    }
+
+    /**
+     * Whether every choice is a single bare amount ("$3,500", "15%"; not "$1,200 loss" or "$500 and $300"):
+     * then the question can be worked out without the choices and the result matched to them.
+     */
+    fun numeric(choices: List<Choice>): Boolean =
+        choices.size >= 2 && choices.all { c -> amount(c.text) != null && c.text.none(Char::isLetter) }
+
+    /** Letters of the choices equal to [result], allowing for rounding to the dollar (or 0.1%). */
+    fun match(result: String, choices: List<Choice>): List<String> {
+        val r = amount(result) ?: return emptyList()
+        return choices.filter { c ->
+            val v = amount(c.text) ?: return@filter false
+            kotlin.math.abs(v - r) <= maxOf(0.51, kotlin.math.abs(v) * 0.0005)
+        }.map { it.label }
     }
 
     private fun pageWords(s: String): Set<String> =

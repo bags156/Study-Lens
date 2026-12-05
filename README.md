@@ -23,6 +23,10 @@ Built for the IRS Enrolled Agent exam (Parts 1–3) and the CPA sections.
   the senior, tips, overtime and car-loan deductions, the SALT cap, the $2,200 child tax credit, bonus
   depreciation and section 179, and penalty amounts. Sources: IRS Publication 17 (2025),
   Rev. Proc. 2024-40, Rev. Proc. 2025-32, Publication 946 (2025).
+- **Solve first, then match.** When every choice is an amount, Gemma works the question out with the
+  choices hidden (exam distractors are built from common mistakes, so not seeing them helps), and the app
+  matches the figure to a choice itself. A match is shown on the card; no match means the math or a fact
+  was probably misread, so Gemma then chooses with the choices visible and the card marks it as unsure.
 - **One answer, from the page.** When the page's choices are read, Gemma's output is constrained (LiteRT-LM
   regex decoding) so ANSWER can only be one of those letters: it can't name several or make one up. It
   weighs each choice before answering. If a reply still names several (unconstrained fallback), it's asked

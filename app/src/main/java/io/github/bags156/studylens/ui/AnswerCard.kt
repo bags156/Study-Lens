@@ -73,6 +73,18 @@ fun AnswerCard(s: Solved, quiz: Boolean) {
             Spacer(Modifier.height(10.dp))
         }
 
+        if (s.matched == false) {
+            Text(
+                "Working it out without the choices, Gemma got ${s.blind}, which isn't one of them. " +
+                    "It then picked ${a.answer.ifEmpty { "an answer" }} by looking at the choices, so treat this one as unsure: " +
+                    "the math or a fact was probably misread.",
+                Modifier.fillMaxWidth().padding(bottom = 12.dp).border(1.5.dp, ink.red, RoundedCornerShape(12.dp)).padding(12.dp),
+                color = ink.red,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+            )
+        }
+
         if (s.unsettled) {
             Text(
                 "Gemma couldn't settle on one answer, even when asked twice. Treat this one as unanswered: double-check it or use your course's explanation.",
@@ -121,6 +133,15 @@ fun AnswerCard(s: Solved, quiz: Boolean) {
         }
 
         Grade(a)
+        if (s.matched == true) {
+            Text(
+                "Worked out without seeing the choices: ${s.blind}, which matches ${a.answer}.",
+                color = ink.ok,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
 
         if (a.why.isNotBlank()) Section("Why", a.why)
         if (a.work.isNotBlank()) Section(if (a.explained) "Work it out" else "Key step", a.work)

@@ -56,8 +56,12 @@ data class Solved(
     val by: String = "gemma",
     /** The model still named more than one choice after being asked for exactly one. */
     val unsettled: Boolean = false,
+    /** The figure worked out with the choices hidden, if the question was solved that way. */
+    val blind: String = "",
+    /** Whether that figure equalled one of the choices (null: not solved that way). */
+    val matched: Boolean? = null,
 ) {
-    val doubtful: Boolean get() = local.isLow || missing.isNotEmpty() || (local.answer.isEmpty() && local.answerText.isBlank())
+    val doubtful: Boolean get() = local.isLow || missing.isNotEmpty() || matched == false || (local.answer.isEmpty() && local.answerText.isBlank())
 }
 
 /** Runs the frames the camera hands over, one at a time, and keeps the current card. */
@@ -135,16 +139,9 @@ object Solver {
                 lastPage = if (useText) page.text else ""
                 status = Status.Reading(start, !GemmaEngine.loaded, "Working it out")
 
-                val choices = if (useText) PageText.choices(page.text) else emptyList()
-                val system: String
-                val user: String
-                if (useText) {
-                    system = Prompts.system(context, exam, Prompts.QUICK)
-                    user = Prompts.quick(page.text, choices)
-                } else {
-                    system = Prompts.system(context, exam)
-                    user = Prompts.USER
-                }
+                val (choices, stem) = if (useText) PageText.split(page.text) else (emptyList<Choice>() to "")
+                // All-amount choices: work it out with them hidden, then match the figure here, in code.
+                val blindFirst = useText && PageText.numeric(choices)
 
                 val before = current
                 val id = now()
@@ -156,37 +153,67 @@ object Solver {
                 var shown = false
                 var firstMs = 0L
                 var lastPost = 0L
-                // Constrain Gemma's reply when the page's choices are known: ANSWER must be exactly one of them.
-                val pattern = if (useText && choices.size >= 2) Prompts.quickPattern(choices.map { it.label }) else null
-                suspend fun generate(prompt: String): String =
+
+                suspend fun generate(system: String, prompt: String, pattern: String?, maxTokens: Int, toCard: (String) -> Answer?): String =
                     if (gemini) {
                         Gemini.ask(Prefs.geminiKey, Prefs.geminiModel, system, image, prompt)
                     } else {
-                        GemmaEngine.ask(context, system, image, prompt, if (useText) 450 else 900, pattern) { soFar ->
+                        GemmaEngine.ask(context, system, image, prompt, maxTokens, pattern) { soFar ->
                             val t = SystemClock.elapsedRealtime()
                             if (firstMs == 0L) firstMs = t - start
                             if (t - lastPost < 150) return@ask
                             lastPost = t
                             scope.launch {
                                 if (done) return@launch
-                                val a = withChoices(Answer.parse(soFar), choices)
-                                if (a.none.isNotEmpty() || (a.answer.isEmpty() && a.answerText.isBlank())) return@launch
+                                val a = toCard(soFar) ?: return@launch
                                 shown = true
                                 current = Solved(id, id, exam, a, page = page.text, partial = true, by = by)
                             }
                         }
                     }
 
-                var reply = generate(user)
-                var a = withChoices(Answer.parse(reply), choices)
+                // Choosing with the choices visible (conceptual questions, or when solving alone didn't match).
+                val quickSystem = if (useText) Prompts.system(context, exam, Prompts.QUICK) else Prompts.system(context, exam)
+                val quickUser = if (useText) Prompts.quick(page.text, choices) else Prompts.USER
+                // Constrain Gemma's reply when the page's choices are known: ANSWER must be exactly one of them.
+                val quickPattern = if (useText && choices.size >= 2) Prompts.quickPattern(choices.map { it.label }) else null
+                val quickCard: (String) -> Answer? = { t ->
+                    withChoices(Answer.parse(t), choices).takeIf { it.none.isEmpty() && (it.answer.isNotEmpty() || it.answerText.isNotBlank()) }
+                }
+                suspend fun choose(extra: String = ""): Answer =
+                    withChoices(Answer.parse(generate(quickSystem, quickUser + extra, quickPattern, if (useText) 450 else 900, quickCard)), choices)
+
+                var matched: Boolean? = null
+                var blindResult = ""
+                var a: Answer
+                if (blindFirst) {
+                    val reply = generate(Prompts.system(context, exam, Prompts.BLIND), Prompts.blind(stem), Prompts.blindPattern(), 500) { t ->
+                        // Only once the RESULT line is complete, and only if it matches exactly one choice.
+                        if (!Regex("RESULT:[^\n]*\n").containsMatchIn(t)) null else matchedCard(Answer.parse(t), choices)
+                    }
+                    val b = Answer.parse(reply)
+                    blindResult = b.result
+                    val card = if (b.none.isEmpty()) matchedCard(b, choices) else null
+                    if (card != null) {
+                        matched = true
+                        a = card
+                    } else {
+                        if (b.none.isEmpty() && b.result.isNotBlank()) matched = false
+                        status = Status.Reading(start, false, "Checking against the choices")
+                        a = choose()
+                        if (matched == false) a = a.copy(confidence = "low")
+                    }
+                } else {
+                    a = choose()
+                }
+
                 // "A, B and C" or "all of them" isn't an answer: ask once more for exactly one.
-                val needsOne = a.ambiguous || (choices.isNotEmpty() && a.answer.isEmpty() && a.none.isEmpty())
+                val needsOne = matched != true && (a.ambiguous || (choices.isNotEmpty() && a.answer.isEmpty() && a.none.isEmpty()))
                 if (needsOne) {
                     status = Status.Reading(start, false, "Settling on one answer")
-                    reply = generate(user + Prompts.ONE_ANSWER)
-                    a = withChoices(Answer.parse(reply), choices)
+                    a = choose(Prompts.ONE_ANSWER)
                 }
-                val unsettled = a.ambiguous || (choices.isNotEmpty() && a.answer.isEmpty() && a.none.isEmpty())
+                val unsettled = matched != true && (a.ambiguous || (choices.isNotEmpty() && a.answer.isEmpty() && a.none.isEmpty()))
                 if (GemmaEngine.loads > loadsBefore) KeepWarm.shown(context)
                 done = true
                 val totalMs = SystemClock.elapsedRealtime() - start
@@ -200,9 +227,14 @@ object Solver {
                     if (GemmaEngine.loads > loadsBefore) "loading Gemma ${secs(GemmaEngine.lastLoadMs)}" else null,
                     if (firstMs > 0) "first words ${secs(firstMs)}" else null,
                     "done ${secs(totalMs)}",
+                    when (matched) {
+                        true -> "solved without the choices"
+                        false -> "solved alone, no match, then chose"
+                        null -> null
+                    },
                     if (needsOne) "asked twice" else null,
                     if (gemini) "Gemini ${Prefs.geminiModel}" else "Gemma 4 ${GemmaEngine.model.name} on ${GemmaEngine.backend}",
-                    if (!gemini && pattern != null) (if (GemmaEngine.constrainedWorks) "one-letter lock on" else "one-letter lock unavailable") else null,
+                    if (!gemini && (quickPattern != null || blindFirst)) (if (GemmaEngine.constrainedWorks) "output lock on" else "output lock unavailable") else null,
                 ).joinToString(" · ")
 
                 if (a.none.isNotEmpty() || (a.answer.isEmpty() && a.answerText.isBlank() && !(forced && a.raw.isNotBlank()))) {
@@ -212,7 +244,10 @@ object Solver {
                     show(
                         context,
                         page.image,
-                        Solved(id, id, exam, a, hasPhoto = true, missing = missing, page = if (useText) page.text else "", timing = timing, by = by, unsettled = unsettled),
+                        Solved(
+                            id, id, exam, a, hasPhoto = true, missing = missing, page = if (useText) page.text else "", timing = timing,
+                            by = by, unsettled = unsettled, blind = blindResult, matched = matched,
+                        ),
                     )
                 }
             } catch (t: Throwable) {
@@ -224,6 +259,14 @@ object Solver {
                 if (status is Status.Reading) status = Status.Idle
             }
         }
+    }
+
+    /** A result worked out without the choices, as an answer card, if it equals exactly one choice. */
+    private fun matchedCard(b: Answer, choices: List<Choice>): Answer? {
+        val hits = PageText.match(b.result, choices)
+        if (hits.size != 1) return null
+        val c = choices.first { it.label == hits[0] }
+        return b.copy(choices = choices, answer = c.label, answerText = c.text)
     }
 
     /** The choices as printed on the page win over the model's own reading of them. */

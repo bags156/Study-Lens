@@ -86,6 +86,42 @@ Say CONFIDENCE: low if the text is unclear, a choice seems cut off, or you are u
             "QUESTION: $line{1,300}\\n?"
     }
 
+    /**
+     * Solving without the choices: for questions whose choices are all amounts, Gemma works the figure out
+     * from the facts alone and the app matches it to a choice. The wrong choices are usually the results of
+     * common mistakes, so not seeing them keeps the model from being pulled toward one.
+     */
+    const val BLIND = """Reply in exactly this format, plain text, no markdown, each tag at the start of a line:
+WORK: one line: the rule and the full calculation
+RESULT: the final answer as a single figure, for example 3,500 or 15%
+CONFIDENCE: high, medium or low
+WHY: 2 or 3 short sentences on why
+RULE: the governing authority, for example IRC section 164
+QUESTION: the sentence of the question that asks what to find
+The answer choices were removed on purpose: work the answer out from the facts alone.
+If the question can't be answered with a figure, write RESULT: none.
+If there is no practice question in the text, reply with one line only: NONE: what to change."""
+
+    fun blindPattern(): String {
+        val line = "[^\\n]"
+        return "NONE: $line{1,200}\\n?|" +
+            "WORK: $line{1,800}\\n" +
+            "RESULT: $line{1,60}\\n" +
+            "CONFIDENCE: (high|medium|low)\\n" +
+            "WHY: $line{1,600}\\n" +
+            "RULE: $line{1,120}\\n" +
+            "QUESTION: $line{1,300}\\n?"
+    }
+
+    /** The question without its choice rows. */
+    fun blind(stem: String): String = buildString {
+        appendLine("Text read from a photo of the page, with the answer choices taken out. It may include screen clutter such as menus, timers, taskbar or keyboard text: ignore that.")
+        appendLine("\"\"\"")
+        appendLine(PageText.forPrompt(stem))
+        appendLine("\"\"\"")
+        appendLine("Work out the answer from the facts alone.")
+    }
+
     /** Sent once more when an unconstrained reply named several choices. */
     const val ONE_ANSWER = "\nYour last reply named more than one choice. Exactly one choice is correct: decide, and reply again in the format with a single letter after ANSWER."
 

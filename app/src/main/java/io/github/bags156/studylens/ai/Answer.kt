@@ -23,6 +23,8 @@ data class Answer(
     val raw: String = "",
     /** The ANSWER line named more than one choice ("A, B and C", "all of them"): not a usable answer. */
     val ambiguous: Boolean = false,
+    /** The figure worked out with the choices hidden (RESULT line), when the question was solved that way. */
+    val result: String = "",
 ) {
     val readable: Boolean get() = none.isEmpty() && question.isNotBlank()
     val isLow: Boolean get() = confidence == "low"
@@ -39,7 +41,7 @@ data class Answer(
     val explained: Boolean get() = wrong.isNotEmpty()
 
     companion object {
-        private val tag = Regex("""^(QUESTION|WORK|ANSWER_TEXT|ANSWER|CONFIDENCE|WHY|NOT_([A-F])|RULE|TAKEAWAY|NONE)\s*[:\-]\s*(.*)$""", RegexOption.IGNORE_CASE)
+        private val tag = Regex("""^(QUESTION|WORK|ANSWER_TEXT|ANSWER|RESULT|CONFIDENCE|WHY|NOT_([A-F])|RULE|TAKEAWAY|NONE)\s*[:\-]\s*(.*)$""", RegexOption.IGNORE_CASE)
         private val choice = Regex("""^\(?([A-F])[).:]\s+(.+)$""")
 
         /**
@@ -111,6 +113,7 @@ data class Answer(
                 none = f("NONE"),
                 raw = reply,
                 ambiguous = ambiguous,
+                result = f("RESULT").takeUnless { it.equals("none", true) }.orEmpty(),
             )
         }
 
