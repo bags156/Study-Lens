@@ -52,6 +52,10 @@ data class Solved(
     val explainRaw: String = "",
     /** How long each step took, for the line at the bottom of the card. */
     val timing: String = "",
+    /** Who answered: "gemma" or "gemini". */
+    val by: String = "gemma",
+    /** The model still named more than one choice after being asked for exactly one. */
+    val unsettled: Boolean = false,
 ) {
     val doubtful: Boolean get() = local.isLow || missing.isNotEmpty() || (local.answer.isEmpty() && local.answerText.isBlank())
 }
@@ -76,6 +80,9 @@ object Solver {
 
     val busy: Boolean get() = working
 
+    /** Something can answer: Gemma is installed, or Gemini is chosen and has a key. */
+    val canAnswer: Boolean get() = ModelSetup.ready || Prefs.useGemini
+
     /** The last page text that went to Gemma, so the same page isn't answered twice. */
     private var lastPage = ""
 
@@ -87,12 +94,13 @@ object Solver {
 
     /** Loads Gemma in the background as soon as it's installed, so the first answer doesn't wait for it. */
     fun warm(ctx: Context) {
-        if (GemmaEngine.loaded || warming || !ModelSetup.ready) return
+        if (GemmaEngine.loaded || warming || !ModelSetup.ready || Prefs.useGemini) return
         val context = ctx.applicationContext
         warming = true
         scope.launch {
             try {
                 GemmaEngine.warm(context)
+                KeepWarm.shown(context)
             } catch (t: Throwable) {
                 status = Status.Note("Gemma couldn't start: ${t.message ?: t.javaClass.simpleName}")
             } finally {
@@ -107,7 +115,7 @@ object Solver {
      */
     fun solve(ctx: Context, frame: File, forced: Boolean) {
         val context = ctx.applicationContext
-        if (working || !ModelSetup.ready) {
+        if (working || !canAnswer) {
             Gate.busy = false
             frame.delete()
             return
@@ -140,46 +148,75 @@ object Solver {
 
                 val before = current
                 val id = now()
+                val gemini = Prefs.useGemini
+                val by = if (gemini) "gemini" else "gemma"
+                val image = if (useText) null else page.image
+                val loadsBefore = GemmaEngine.loads
                 var done = false
                 var shown = false
                 var firstMs = 0L
                 var lastPost = 0L
-                val reply = GemmaEngine.ask(context, system, if (useText) null else page.image, user, if (useText) 450 else 900) { soFar ->
-                    val t = SystemClock.elapsedRealtime()
-                    if (firstMs == 0L) firstMs = t - start
-                    if (t - lastPost < 150) return@ask
-                    lastPost = t
-                    scope.launch {
-                        if (done) return@launch
-                        val a = withChoices(Answer.parse(soFar), choices)
-                        if (a.none.isNotEmpty() || (a.answer.isEmpty() && a.answerText.isBlank())) return@launch
-                        shown = true
-                        current = Solved(id, id, exam, a, page = page.text, partial = true)
+                // Constrain Gemma's reply when the page's choices are known: ANSWER must be exactly one of them.
+                val pattern = if (useText && choices.size >= 2) Prompts.quickPattern(choices.map { it.label }) else null
+                suspend fun generate(prompt: String): String =
+                    if (gemini) {
+                        Gemini.ask(Prefs.geminiKey, Prefs.geminiModel, system, image, prompt)
+                    } else {
+                        GemmaEngine.ask(context, system, image, prompt, if (useText) 450 else 900, pattern) { soFar ->
+                            val t = SystemClock.elapsedRealtime()
+                            if (firstMs == 0L) firstMs = t - start
+                            if (t - lastPost < 150) return@ask
+                            lastPost = t
+                            scope.launch {
+                                if (done) return@launch
+                                val a = withChoices(Answer.parse(soFar), choices)
+                                if (a.none.isNotEmpty() || (a.answer.isEmpty() && a.answerText.isBlank())) return@launch
+                                shown = true
+                                current = Solved(id, id, exam, a, page = page.text, partial = true, by = by)
+                            }
+                        }
                     }
+
+                var reply = generate(user)
+                var a = withChoices(Answer.parse(reply), choices)
+                // "A, B and C" or "all of them" isn't an answer: ask once more for exactly one.
+                val needsOne = a.ambiguous || (choices.isNotEmpty() && a.answer.isEmpty() && a.none.isEmpty())
+                if (needsOne) {
+                    status = Status.Reading(start, false, "Settling on one answer")
+                    reply = generate(user + Prompts.ONE_ANSWER)
+                    a = withChoices(Answer.parse(reply), choices)
                 }
+                val unsettled = a.ambiguous || (choices.isNotEmpty() && a.answer.isEmpty() && a.none.isEmpty())
+                if (GemmaEngine.loads > loadsBefore) KeepWarm.shown(context)
                 done = true
                 val totalMs = SystemClock.elapsedRealtime() - start
-                val a = withChoices(Answer.parse(reply), choices)
                 val missing = when {
                     choices.isEmpty() -> if (useText) PageText.missingChoices(a, page.text) else emptyList()
                     a.answer.isNotEmpty() && choices.none { it.label == a.answer } -> listOf(a.answer)
                     else -> emptyList()
                 }
-                val timing = listOf(
+                val timing = listOfNotNull(
                     "Read ${secs(readMs)}",
-                    "first words ${secs(firstMs)}",
+                    if (GemmaEngine.loads > loadsBefore) "loading Gemma ${secs(GemmaEngine.lastLoadMs)}" else null,
+                    if (firstMs > 0) "first words ${secs(firstMs)}" else null,
                     "done ${secs(totalMs)}",
-                    "Gemma 4 ${GemmaEngine.model.name} on ${GemmaEngine.backend}",
+                    if (needsOne) "asked twice" else null,
+                    if (gemini) "Gemini ${Prefs.geminiModel}" else "Gemma 4 ${GemmaEngine.model.name} on ${GemmaEngine.backend}",
+                    if (!gemini && pattern != null) (if (GemmaEngine.constrainedWorks) "one-letter lock on" else "one-letter lock unavailable") else null,
                 ).joinToString(" · ")
 
                 if (a.none.isNotEmpty() || (a.answer.isEmpty() && a.answerText.isBlank() && !(forced && a.raw.isNotBlank()))) {
                     if (shown) current = before
                     status = Status.Note(a.none.ifBlank { "Couldn't find a question there. Move closer and hold steady." })
                 } else {
-                    show(context, page.image, Solved(id, id, exam, a, hasPhoto = true, missing = missing, page = if (useText) page.text else "", timing = timing))
+                    show(
+                        context,
+                        page.image,
+                        Solved(id, id, exam, a, hasPhoto = true, missing = missing, page = if (useText) page.text else "", timing = timing, by = by, unsettled = unsettled),
+                    )
                 }
             } catch (t: Throwable) {
-                status = Status.Note("Gemma couldn't answer: ${t.message ?: t.javaClass.simpleName}")
+                status = Status.Note("${if (Prefs.useGemini) "Gemini" else "Gemma"} couldn't answer: ${t.message ?: t.javaClass.simpleName}")
             } finally {
                 frame.delete()
                 Gate.busy = false
@@ -197,7 +234,7 @@ object Solver {
         current = s
         status = Status.Idle
         History.add(context, s.copy(hasPhoto = false))
-        if (Prefs.autoCheck && Prefs.geminiKey.isNotBlank() && s.doubtful) doubleCheck(context)
+        if (s.by == "gemma" && Prefs.autoCheck && Prefs.geminiKey.isNotBlank() && (s.doubtful || s.unsettled)) doubleCheck(context)
     }
 
     /** Writes the full breakdown (working, why each other choice is wrong) for the card on screen. */
@@ -210,18 +247,18 @@ object Solver {
             var lastPost = 0L
             var done = false
             try {
-                val reply = GemmaEngine.ask(
-                    context,
-                    Prompts.system(context, s.exam, Prompts.EXPLAIN),
-                    null,
-                    Prompts.explain(s.local, s.page),
-                    700,
-                ) { soFar ->
-                    val t = SystemClock.elapsedRealtime()
-                    if (t - lastPost < 200) return@ask
-                    lastPost = t
-                    scope.launch {
-                        if (!done) update(s.id) { it.copy(local = s.local.withExplanation(Answer.parse(soFar))) }
+                val system = Prompts.system(context, s.exam, Prompts.EXPLAIN)
+                val prompt = Prompts.explain(s.local, s.page)
+                val reply = if (s.by == "gemini" && Prefs.geminiKey.isNotBlank()) {
+                    Gemini.ask(Prefs.geminiKey, Prefs.geminiModel, system, null, prompt)
+                } else {
+                    GemmaEngine.ask(context, system, null, prompt, 700) { soFar ->
+                        val t = SystemClock.elapsedRealtime()
+                        if (t - lastPost < 200) return@ask
+                        lastPost = t
+                        scope.launch {
+                            if (!done) update(s.id) { it.copy(local = s.local.withExplanation(Answer.parse(soFar))) }
+                        }
                     }
                 }
                 done = true

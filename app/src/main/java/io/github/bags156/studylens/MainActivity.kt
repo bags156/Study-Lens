@@ -33,4 +33,14 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         ModelSetup.refresh(this)
     }
+
+    override fun onStart() {
+        super.onStart()
+        KeepWarm.shown(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) KeepWarm.left(this)
+    }
 }

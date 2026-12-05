@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.bags156.studylens.KeepWarm
 import io.github.bags156.studylens.ModelSetup
 import io.github.bags156.studylens.Nav
 import io.github.bags156.studylens.Prefs
@@ -71,6 +72,20 @@ fun SettingsScreen() {
         Text("Sets how questions are framed and which part of the 2025 tax sheet Gemma gets.", color = ink.mute, fontSize = 14.sp)
         Exam.entries.forEach { e ->
             Choice(e.label, Prefs.exam == e) { Prefs.updateExam(e) }
+        }
+
+        Heading("Answer with")
+        Choice("Gemma 4 on this phone", Prefs.answerWith == "gemma", "Free, private, works offline. Can get hard questions wrong.") {
+            Prefs.updateAnswerWith("gemma")
+        }
+        Choice(
+            "Gemini",
+            Prefs.answerWith == "gemini",
+            if (Prefs.geminiKey.isBlank()) "Needs your free Gemini key (below). Much more reliable; sends the page text to Google."
+            else "Much more reliable. Sends the page text (and the photo if the text can't be read) to Google.",
+        ) { Prefs.updateAnswerWith("gemini") }
+        if (Prefs.answerWith == "gemini" && Prefs.geminiKey.isBlank()) {
+            Text("Add your Gemini key below. Until then, Gemma answers.", color = ink.red, fontSize = 14.sp)
         }
 
         Heading("Live view")
@@ -114,6 +129,24 @@ fun ModelPanel(showChoice: Boolean = false) {
         Toggle("Use the GPU", "Much faster on Snapdragon. Turn off only if Gemma crashes.", Prefs.gpu) { Prefs.updateGpu(it) }
         if (Prefs.gpu) {
             Toggle("Fast decoding", "Multi-token prediction: writes answers faster on the GPU, same answers.", Prefs.mtp) { Prefs.updateMtp(it) }
+        }
+        Toggle(
+            "Keep Gemma loaded",
+            "Holds it in memory while you study and for 20 minutes after you leave, so it doesn't reload every time. Shows a notification with a Stop button.",
+            Prefs.keepWarm,
+        ) {
+            Prefs.updateKeepWarm(it)
+            if (it) KeepWarm.shown(context) else KeepWarm.stop(context)
+        }
+        if (GemmaEngine.loads > 0) {
+            Text(
+                "Loaded ${GemmaEngine.loads} time${if (GemmaEngine.loads == 1) "" else "s"} since the app started; last load took " +
+                    "${GemmaEngine.lastLoadMs / 1000} s on the ${GemmaEngine.backend}." +
+                    if (!GemmaEngine.constrainedWorks) " One-letter lock unavailable on this phone: ${GemmaEngine.constrainedError}" else "",
+                color = ink.mute,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
 

@@ -58,15 +58,36 @@ object Prompts {
      * the full format's length, so it arrives in seconds. The full breakdown is asked for only on demand.
      */
     const val QUICK = """Reply in exactly this format, plain text, no markdown, each tag at the start of a line, and keep it short:
-WORK: the key rule or calculation in one line
-ANSWER: the letter of the correct choice (or the answer itself if there are no choices)
+WORK: one line: the rule, any calculation, then a few words on each choice (for example: A too low, leaves out X; B correct; C ...)
+ANSWER: the letter of the one correct choice (or the answer itself if there are no choices)
 ANSWER_TEXT: the correct answer in words or as a figure
 CONFIDENCE: high, medium or low
 WHY: 2 or 3 short sentences on why it is correct
 RULE: the governing authority, for example IRC section 164
 QUESTION: the sentence of the question that asks what to find
+Exactly one choice is correct. Read the question for NOT, EXCEPT, LEAST or MOST, and if several choices look right, pick the single best one.
 If there is no practice question in the text, reply with one line only: NONE: what to change (closer, steadier, more light).
 Say CONFIDENCE: low if the text is unclear, a choice seems cut off, or you are unsure."""
+
+    /**
+     * The quick format as a regular expression, used to constrain Gemma's output when the page's choices
+     * are known: ANSWER can only be one of their letters, so it can't name several or make one up.
+     */
+    fun quickPattern(labels: List<String>): String {
+        val line = "[^\\n]"
+        val letters = labels.joinToString("|")
+        return "NONE: $line{1,200}\\n?|" +
+            "WORK: $line{1,500}\\n" +
+            "ANSWER: ($letters)\\n" +
+            "ANSWER_TEXT: $line{1,160}\\n" +
+            "CONFIDENCE: (high|medium|low)\\n" +
+            "WHY: $line{1,600}\\n" +
+            "RULE: $line{1,120}\\n" +
+            "QUESTION: $line{1,300}\\n?"
+    }
+
+    /** Sent once more when an unconstrained reply named several choices. */
+    const val ONE_ANSWER = "\nYour last reply named more than one choice. Exactly one choice is correct: decide, and reply again in the format with a single letter after ANSWER."
 
     /** Extra lines when the choices couldn't be picked out of the page text: the model lists them. */
     const val QUICK_CHOICES = """After QUESTION, list the answer choices you can see, one per line as A) text. Only list choices that appear in the text. Never invent one."""

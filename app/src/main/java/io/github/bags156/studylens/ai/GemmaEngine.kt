@@ -9,10 +9,12 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.ai.edge.litertlm.ThinkingConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -72,7 +74,9 @@ object GemmaEngine {
 
     /**
      * Answers from the page text, or from the photo when [image] is given. The reply streams into [onText]
-     * (the whole reply so far, from a background thread) as it is written. One request at a time.
+     * (the whole reply so far, from a background thread) as it is written. With [pattern], the output is
+     * constrained to match that regular expression (LiteRT-LM constrained decoding); if this phone's runtime
+     * can't do that, it answers unconstrained and the caller's checks apply. One request at a time.
      */
     suspend fun ask(
         context: Context,
@@ -80,36 +84,73 @@ object GemmaEngine {
         image: File?,
         user: String,
         maxTokens: Int = 600,
+        pattern: String? = null,
         onText: (String) -> Unit = {},
     ): String = withContext(Dispatchers.IO) {
         lock.withLock {
             val e = engine ?: open(context).also { engine = it }
-            val config = ConversationConfig(
-                systemInstruction = Contents.of(system),
-                samplerConfig = SamplerConfig(topK = 16, topP = 0.95, temperature = 0.2),
-                maxOutputToken = maxTokens,
-                // Thinking would write a long hidden reasoning trace before the answer: far too slow here.
-                thinkingConfig = ThinkingConfig(enableThinking = false),
-            )
-            val message = if (image != null) {
-                Contents.of(Content.ImageFile(image.absolutePath), Content.Text(user))
-            } else {
-                Contents.of(Content.Text(user))
-            }
-            e.createConversation(config).use { c ->
-                val sb = StringBuilder()
-                c.sendMessageAsync(message).collect { m ->
-                    val t = m.toString()
-                    // Chunks are normally new text; if a runtime ever sends the whole reply so far, replace.
-                    if (sb.isNotEmpty() && t.length >= sb.length && t.startsWith(sb)) {
-                        sb.setLength(0)
-                    }
-                    sb.append(t)
-                    onText(sb.toString())
+            if (pattern != null && constrainedWorks) {
+                try {
+                    return@withLock generate(e, system, image, user, maxTokens, pattern, onText)
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (t: Throwable) {
+                    constrainedWorks = false
+                    constrainedError = t.message ?: t.javaClass.simpleName
                 }
-                sb.toString()
             }
+            generate(e, system, image, user, maxTokens, null, onText)
         }
+    }
+
+    /** False once constrained decoding has failed on this phone (then replies are checked after the fact). */
+    @Volatile var constrainedWorks = true
+        private set
+    var constrainedError = ""
+        private set
+
+    private suspend fun generate(e: Engine, system: String, image: File?, user: String, maxTokens: Int, pattern: String?, onText: (String) -> Unit): String {
+        val config = ConversationConfig(
+            systemInstruction = Contents.of(system),
+            samplerConfig = SamplerConfig(topK = 16, topP = 0.95, temperature = 0.2),
+            maxOutputToken = maxTokens,
+            // Thinking would write a long hidden reasoning trace before the answer: far too slow here.
+            thinkingConfig = ThinkingConfig(enableThinking = false),
+            enableResponseFormat = pattern != null,
+        )
+        val message = if (image != null) {
+            Contents.of(Content.ImageFile(image.absolutePath), Content.Text(user))
+        } else {
+            Contents.of(Content.Text(user))
+        }
+        return e.createConversation(config).use { c ->
+            val sb = StringBuilder()
+            c.sendMessageAsync(message, responseFormat = pattern?.let { ResponseFormat.regex(it) }).collect { m ->
+                val t = m.toString()
+                // Chunks are normally new text; if a runtime ever sends the whole reply so far, replace.
+                if (sb.isNotEmpty() && t.length >= sb.length && t.startsWith(sb)) sb.setLength(0)
+                sb.append(t)
+                onText(sb.toString())
+            }
+            sb.toString()
+        }
+    }
+
+    /** How long the last load took, and how many times Gemma has loaded since the app started. */
+    var lastLoadMs = 0L
+        private set
+    var loads = 0
+        private set
+
+    /** Unloads Gemma unless it's answering right now (then it stays; the next idle moment can unload it). */
+    fun closeIfIdle(): Boolean {
+        if (!lock.tryLock()) return false
+        try {
+            close()
+        } finally {
+            lock.unlock()
+        }
+        return true
     }
 
     /** Loads Gemma ahead of the first question, so it doesn't add its load time to an answer. */
@@ -145,10 +186,13 @@ object GemmaEngine {
             // Only a crash while loading on the GPU makes the next start use the CPU. A crash (or the app
             // being closed) while answering doesn't: that switch made everything far slower for no reason.
             if (gpu) mark(context, "load-$name")
+            val t0 = System.currentTimeMillis()
             try {
                 e.initialize()
                 mark(context, null)
                 backendName = name
+                lastLoadMs = System.currentTimeMillis() - t0
+                loads++
                 return e
             } catch (t: Throwable) {
                 mark(context, null)

@@ -21,6 +21,8 @@ data class Answer(
     /** Set when the model couldn't read a question: what to change. */
     val none: String = "",
     val raw: String = "",
+    /** The ANSWER line named more than one choice ("A, B and C", "all of them"): not a usable answer. */
+    val ambiguous: Boolean = false,
 ) {
     val readable: Boolean get() = none.isEmpty() && question.isNotBlank()
     val isLow: Boolean get() = confidence == "low"
@@ -83,6 +85,9 @@ data class Answer(
             val answerField = f("ANSWER")
             val letter = Regex("""^\(?([A-F])\b""").find(answerField.uppercase())?.groupValues?.get(1)
             val answer = if (letter != null && (labels.isEmpty() || letter in labels)) letter else ""
+            val named = Regex("""\b([A-F])\b""").findAll(answerField.uppercase()).map { it.groupValues[1] }.toSet()
+            val ambiguous = named.size > 1 ||
+                Regex("""\b(all|both|none|each|every)\b""", RegexOption.IGNORE_CASE).containsMatchIn(answerField) && named.size != 1
             val answerText = f("ANSWER_TEXT").ifBlank { if (answer.isEmpty()) answerField else "" }
             val conf = f("CONFIDENCE").lowercase().let { c ->
                 when {
@@ -105,6 +110,7 @@ data class Answer(
                 takeaway = f("TAKEAWAY"),
                 none = f("NONE"),
                 raw = reply,
+                ambiguous = ambiguous,
             )
         }
 

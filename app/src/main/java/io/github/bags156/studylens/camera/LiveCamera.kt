@@ -31,8 +31,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.bags156.studylens.Gate
-import io.github.bags156.studylens.ModelSetup
 import io.github.bags156.studylens.Prefs
+import io.github.bags156.studylens.Solver
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -109,7 +109,7 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
                         val s = lastState
                         main.post { Gate.scene = s }
                     }
-                    val auto = trigger && Gate.live && Prefs.autoSolve && ModelSetup.ready
+                    val auto = trigger && Gate.live && Prefs.autoSolve && Solver.canAnswer
                     if (!Gate.busy && (forced || auto)) {
                         Gate.busy = true
                         handing = true

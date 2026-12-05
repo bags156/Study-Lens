@@ -73,6 +73,16 @@ fun AnswerCard(s: Solved, quiz: Boolean) {
             Spacer(Modifier.height(10.dp))
         }
 
+        if (s.unsettled) {
+            Text(
+                "Gemma couldn't settle on one answer, even when asked twice. Treat this one as unanswered: double-check it or use your course's explanation.",
+                Modifier.fillMaxWidth().padding(bottom = 12.dp).border(1.5.dp, ink.red, RoundedCornerShape(12.dp)).padding(12.dp),
+                color = ink.red,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+            )
+        }
+
         if (s.missing.isNotEmpty()) {
             val list = s.missing.joinToString(" and ")
             val one = s.missing.size == 1
@@ -142,7 +152,7 @@ fun AnswerCard(s: Solved, quiz: Boolean) {
             Text("Writing…", color = ink.mute, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
         } else {
             Explain(s)
-            DoubleCheck(s)
+            if (s.by != "gemini") DoubleCheck(s)
         }
         if (s.timing.isNotBlank()) {
             Text(s.timing, color = ink.mute, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 14.dp))

@@ -32,6 +32,14 @@ object Prefs {
         private set
     var mtp by mutableStateOf(true)
         private set
+    /** "gemma" (on this phone) or "gemini" (Google's API with your key). */
+    var answerWith by mutableStateOf("gemma")
+        private set
+    /** Keep Gemma loaded for a while after you leave the app, so coming back doesn't reload it. */
+    var keepWarm by mutableStateOf(true)
+        private set
+
+    val useGemini: Boolean get() = answerWith == "gemini" && geminiKey.isNotBlank()
 
     /** Shown once in Settings after the app recovered from a Gemma crash. */
     var notice by mutableStateOf("")
@@ -47,6 +55,8 @@ object Prefs {
         gemmaModel = GemmaModel.entries.firstOrNull { it.key == sp.getString("gemmaModel", GemmaModel.E4B.key) } ?: GemmaModel.E4B
         gpu = sp.getBoolean("gpu", true)
         mtp = sp.getBoolean("mtp", true)
+        answerWith = sp.getString("answerWith", "gemma").orEmpty()
+        keepWarm = sp.getBoolean("keepWarm", true)
 
         // Up to 0.3.0, closing the app while Gemma was answering could switch it to the much slower CPU
         // for good. Undo that once.
@@ -87,6 +97,9 @@ object Prefs {
         GemmaEngine.close()
         GemmaEngine.model = m
     }
+
+    fun updateAnswerWith(v: String) { answerWith = v; sp.edit().putString("answerWith", v).apply() }
+    fun updateKeepWarm(on: Boolean) { keepWarm = on; sp.edit().putBoolean("keepWarm", on).apply() }
 
     fun updateMtp(on: Boolean) {
         mtp = on

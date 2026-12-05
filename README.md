@@ -23,6 +23,14 @@ Built for the IRS Enrolled Agent exam (Parts 1–3) and the CPA sections.
   the senior, tips, overtime and car-loan deductions, the SALT cap, the $2,200 child tax credit, bonus
   depreciation and section 179, and penalty amounts. Sources: IRS Publication 17 (2025),
   Rev. Proc. 2024-40, Rev. Proc. 2025-32, Publication 946 (2025).
+- **One answer, from the page.** When the page's choices are read, Gemma's output is constrained (LiteRT-LM
+  regex decoding) so ANSWER can only be one of those letters: it can't name several or make one up. It
+  weighs each choice before answering. If a reply still names several (unconstrained fallback), it's asked
+  once more, and a card that still has no single answer says so.
+- **Stays loaded.** Gemma loads when the app opens and stays loaded while you study and for 20 minutes
+  after you leave (a notification with a Stop button), so it doesn't reload every time.
+- **Answer with Gemini (optional).** With a free Gemini key, Settings can switch the answering itself to
+  Gemini for more reliable answers; Gemma stays available offline.
 - **Double-check (optional).** Add a free Gemini API key in Settings. Tap **Double-check with Gemini**
   and the same photo goes to Gemini for a second opinion; the card shows whether it agrees. You can
   also have it double-check automatically whenever Gemma reports low confidence. On Google's free tier,

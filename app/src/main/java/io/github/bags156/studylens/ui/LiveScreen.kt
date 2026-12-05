@@ -91,7 +91,7 @@ fun LiveScreen() {
                 TopBar()
                 camera(Modifier.fillMaxWidth().weight(if (Solver.current == null) 1f else 0.8f).padding(horizontal = 12.dp))
                 controls()
-                if (ModelSetup.ready && Solver.current == null) Content(Modifier.fillMaxWidth()) else Content(Modifier.fillMaxWidth().weight(1f))
+                if (Solver.canAnswer && Solver.current == null) Content(Modifier.fillMaxWidth()) else Content(Modifier.fillMaxWidth().weight(1f))
             }
         }
     }
@@ -144,7 +144,7 @@ private fun Controls(granted: Boolean, torch: Boolean, setTorch: (Boolean) -> Un
         }
         Button(
             onClick = { Gate.requestCapture() },
-            enabled = granted && ModelSetup.ready && !Solver.busy,
+            enabled = granted && Solver.canAnswer && !Solver.busy,
             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
         ) { Text("Solve now", maxLines = 1) }
         OutlinedButton(onClick = { setTorch(!torch) }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -159,7 +159,7 @@ private fun Content(modifier: Modifier) {
     val ink = LocalInk.current
     val current = Solver.current
     when {
-        !ModelSetup.ready -> Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) { ModelPanel() }
+        !Solver.canAnswer -> Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) { ModelPanel() }
         current != null -> Box(modifier.verticalScroll(rememberScrollState())) { AnswerCard(current, Prefs.quiz) }
         else -> Text(
             if (Prefs.autoSolve) "Point at a practice question and hold steady. The answer appears here."
@@ -206,7 +206,7 @@ private fun StatusPill(modifier: Modifier) {
         }
     }
     val text = when {
-        !ModelSetup.ready -> "Set up Gemma 4 below to start"
+        !Solver.canAnswer -> "Set up Gemma 4 below to start"
         status is Solver.Status.Reading -> {
             val secs = ((now - status.sinceMs) / 1000).coerceAtLeast(0)
             if (status.firstLoad) "Loading Gemma 4, then working it out… ${secs}s" else "${status.phase}… ${secs}s"

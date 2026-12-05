@@ -9,6 +9,10 @@
     <!-- Only for the one-time Gemma download and the optional Gemini double-check. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Keeps Gemma loaded for a while after you leave the app (KeepWarm), so it doesn't reload every time. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <application
         android:name=".StudyApp"
         android:allowBackup="false"
@@ -37,5 +41,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".KeepWarm"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps an on-device AI model loaded in memory between uses so answers start without a reload." />
+        </service>
     </application>
 </manifest>
