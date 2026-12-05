@@ -30,6 +30,8 @@ object Prefs {
         private set
     var gpu by mutableStateOf(true)
         private set
+    var mtp by mutableStateOf(true)
+        private set
 
     /** Shown once in Settings after the app recovered from a Gemma crash. */
     var notice by mutableStateOf("")
@@ -44,20 +46,32 @@ object Prefs {
         autoCheck = sp.getBoolean("autoCheck", false)
         gemmaModel = GemmaModel.entries.firstOrNull { it.key == sp.getString("gemmaModel", GemmaModel.E4B.key) } ?: GemmaModel.E4B
         gpu = sp.getBoolean("gpu", true)
+        mtp = sp.getBoolean("mtp", true)
 
-        // The app died while Gemma was loading or answering last time: don't crash the same way again.
-        sp.getString(GemmaEngine.GUARD, null)?.let { what ->
-            if (what.endsWith("GPU")) {
+        // Up to 0.3.0, closing the app while Gemma was answering could switch it to the much slower CPU
+        // for good. Undo that once.
+        if (!sp.getBoolean("gpuReset040", false)) {
+            gpu = true
+            sp.edit().putBoolean("gpu", true).putBoolean("gpuReset040", true).apply()
+        }
+
+        // The app died while Gemma was loading last time: don't crash the same way again.
+        when (sp.getString(GemmaEngine.GUARD, null)) {
+            "load-GPU+MTP" -> {
+                mtp = false
+                sp.edit().putBoolean("mtp", false).apply()
+                notice = "Gemma closed the app while starting fast decoding, so that's off now. It still runs on the GPU. You can turn it back on below."
+            }
+            "load-GPU" -> {
                 gpu = false
                 sp.edit().putBoolean("gpu", false).apply()
-                notice = "Gemma closed the app while running on the GPU, so it now uses the CPU (slower but steadier). You can switch back below."
-            } else {
-                notice = "Gemma closed the app last time while ${if (what.startsWith("load")) "loading" else "answering"}. If it keeps happening, try E2B or free up memory."
+                notice = "Gemma closed the app while starting on the GPU, so it now uses the CPU (much slower). You can switch back below."
             }
-            sp.edit().remove(GemmaEngine.GUARD).commit()
         }
+        sp.edit().remove(GemmaEngine.GUARD).commit()
         GemmaEngine.model = gemmaModel
         GemmaEngine.useGpu = gpu
+        GemmaEngine.useMtp = mtp
     }
 
     fun updateExam(e: Exam) { exam = e; sp.edit().putString("exam", e.key).apply() }
@@ -72,6 +86,13 @@ object Prefs {
         sp.edit().putString("gemmaModel", m.key).apply()
         GemmaEngine.close()
         GemmaEngine.model = m
+    }
+
+    fun updateMtp(on: Boolean) {
+        mtp = on
+        sp.edit().putBoolean("mtp", on).apply()
+        GemmaEngine.close()
+        GemmaEngine.useMtp = on
     }
 
     fun updateGpu(on: Boolean) {

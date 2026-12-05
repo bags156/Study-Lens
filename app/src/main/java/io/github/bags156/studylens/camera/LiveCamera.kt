@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -51,6 +52,8 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
         }
     }
     val holder = remember { arrayOfNulls<Camera>(1) }
+    val previewRef = remember { arrayOfNulls<Preview>(1) }
+    val configuration = LocalConfiguration.current
     val latest = rememberUpdatedState(onFrame)
 
     DisposableEffect(owner) {
@@ -86,6 +89,7 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
                 .setTargetRotation(ContextCompat.getDisplayOrDefault(context).rotation)
                 .build()
             preview.setSurfaceProvider(view.surfaceProvider)
+            previewRef[0] = preview
             val analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(selector)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -110,7 +114,7 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
                         Gate.busy = true
                         handing = true
                         val file = Frames.save(context, image)
-                        watch.markAnswered(sig)
+                        watch.markHanded(sig, SystemClock.elapsedRealtime())
                         main.post { latest.value(file, forced) }
                         handing = false
                     }
@@ -132,8 +136,14 @@ fun LiveCamera(modifier: Modifier, torch: Boolean, onFrame: (File, Boolean) -> U
             analysisRef[0] = null
             runCatching { if (future.isDone) future.get().unbindAll() }
             holder[0] = null
+            previewRef[0] = null
             executor.shutdown()
         }
+    }
+
+    // The screen turned (the activity isn't restarted, so the camera keeps running): keep the preview upright.
+    LaunchedEffect(configuration.orientation) {
+        previewRef[0]?.targetRotation = ContextCompat.getDisplayOrDefault(context).rotation
     }
 
     LaunchedEffect(torch) {

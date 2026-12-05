@@ -67,6 +67,67 @@ object PageText {
         return numsOk && wordsOk
     }
 
+    private val choiceRow = Regex("""^\(?([A-Fa-f])(?:\)\s*|\.\s+|:\s+|\s{2,})(\S.*)$""")
+
+    /**
+     * The answer choices as printed on the page: rows that start with A, B, C… in order ("A   $2,500",
+     * "(B) Form W-2", "c. Schedule C"). A row between two choices that isn't itself a choice is taken as
+     * the previous choice wrapping onto a second line. Empty when fewer than two are found.
+     */
+    fun choices(page: String): List<Choice> {
+        val rows = page.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        var best = emptyList<Choice>()
+        var run = mutableListOf<Pair<String, StringBuilder>>()
+        var pending = mutableListOf<String>()
+        fun close() {
+            if (run.size >= 2 && run.size > best.size) best = run.map { Choice(it.first, it.second.toString().trim()) }
+            run = mutableListOf()
+            pending = mutableListOf()
+        }
+        for (row in rows) {
+            val m = choiceRow.find(row)
+            val letter = m?.groupValues?.get(1)?.uppercase()
+            val expected = ('A' + run.size).toString()
+            when {
+                letter != null && letter == expected -> {
+                    // Rows between the previous choice and this one were that choice wrapping.
+                    run.lastOrNull()?.second?.let { sb -> pending.forEach { sb.append(' ').append(it) } }
+                    pending = mutableListOf()
+                    run += letter to StringBuilder(m!!.groupValues[2].trim())
+                }
+                letter == "A" -> {
+                    close()
+                    run += "A" to StringBuilder(m!!.groupValues[2].trim())
+                }
+                run.isNotEmpty() && pending.size < 2 -> pending += row
+                else -> close()
+            }
+        }
+        close()
+        return best
+    }
+
+    private fun pageWords(s: String): Set<String> =
+        s.lowercase().split(Regex("[^a-z0-9$%]+")).filter { it.length > 2 && !it.any(Char::isDigit) }.toSet()
+
+    /**
+     * Whether two readings are the same page. Compares words only (a running timer or a slightly different
+     * OCR read changes numbers, not the question's wording).
+     */
+    fun samePage(a: String?, b: String?): Boolean {
+        if (a.isNullOrBlank() || b.isNullOrBlank()) return false
+        val x = pageWords(a)
+        val y = pageWords(b)
+        if (x.size < 5 || y.size < 5) return false
+        return x.intersect(y).size.toDouble() / x.union(y).size >= 0.8
+    }
+
+    /** Page text trimmed for the prompt: no single-character rows, at most [max] characters. */
+    fun forPrompt(page: String, max: Int = 3500): String =
+        page.lines().filter { row -> row.count { it.isLetterOrDigit() } >= 2 }.joinToString("\n").let {
+            if (it.length <= max) it else it.take(max)
+        }
+
     /** Letters of the choices the model listed that can't be found in the page text. */
     fun missingChoices(a: Answer, page: String): List<String> =
         if (page.isBlank()) emptyList() else a.choices.filterNot { onPage(it.text, page) }.map { it.label }

@@ -61,13 +61,17 @@ fun AnswerCard(s: Solved, quiz: Boolean) {
             }
         }
 
-        if (a.question.isBlank()) {
+        if (a.question.isBlank() && a.answer.isEmpty() && a.answerText.isBlank()) {
             // The model didn't follow the format: show what it said.
             Text(a.raw.trim(), Modifier.padding(top = 10.dp), fontSize = 16.sp, lineHeight = 23.sp)
             return@Column
         }
 
-        Text(a.question, Modifier.padding(top = 8.dp, bottom = 12.dp), fontFamily = Serif, fontSize = 18.sp, lineHeight = 26.sp)
+        if (a.question.isNotBlank()) {
+            Text(a.question, Modifier.padding(top = 8.dp, bottom = 12.dp), fontFamily = Serif, fontSize = 18.sp, lineHeight = 26.sp)
+        } else {
+            Spacer(Modifier.height(10.dp))
+        }
 
         if (s.missing.isNotEmpty()) {
             val list = s.missing.joinToString(" and ")
@@ -109,7 +113,7 @@ fun AnswerCard(s: Solved, quiz: Boolean) {
         Grade(a)
 
         if (a.why.isNotBlank()) Section("Why", a.why)
-        if (a.work.isNotBlank()) Section("Work it out", a.work)
+        if (a.work.isNotBlank()) Section(if (a.explained) "Work it out" else "Key step", a.work)
         if (a.wrong.isNotEmpty()) {
             Heading("Why not the others")
             a.wrong.forEach { w ->
@@ -134,8 +138,35 @@ fun AnswerCard(s: Solved, quiz: Boolean) {
             }
         }
 
-        DoubleCheck(s)
+        if (s.partial) {
+            Text("Writing…", color = ink.mute, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
+        } else {
+            Explain(s)
+            DoubleCheck(s)
+        }
+        if (s.timing.isNotBlank()) {
+            Text(s.timing, color = ink.mute, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 14.dp))
+        }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** The full breakdown, written by Gemma only when asked for (it takes several times longer than the answer). */
+@Composable
+private fun Explain(s: Solved) {
+    val ink = LocalInk.current
+    val context = LocalContext.current
+    when {
+        s.explaining -> Text("Explaining every choice…", color = ink.mute, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
+        s.local.explained -> Unit
+        s.local.choices.isEmpty() && s.local.answer.isEmpty() -> Unit
+        else -> {
+            if (s.explainError.isNotBlank()) Text(s.explainError, color = ink.red, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
+            OutlinedButton(
+                onClick = { Solver.explain(context) },
+                modifier = Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text("Explain every choice") }
+        }
     }
 }
 

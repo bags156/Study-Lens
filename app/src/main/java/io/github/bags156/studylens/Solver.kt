@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.bags156.studylens.ai.Answer
+import io.github.bags156.studylens.ai.Choice
 import io.github.bags156.studylens.ai.Exam
 import io.github.bags156.studylens.ai.Gemini
 import io.github.bags156.studylens.ai.GemmaEngine
@@ -17,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 
 /** Gemini's second opinion on one question. */
 sealed class Check {
@@ -37,15 +39,24 @@ data class Solved(
     val picked: String? = null,
     /** True when the photo is still on the phone (only for the latest question). */
     val hasPhoto: Boolean = false,
-    /** Choices the model listed that aren't in the page text: it may have filled them in. */
+    /** Choices that aren't on the page: the model may have made them up. */
     val missing: List<String> = emptyList(),
     /** The page as read by OCR (empty when the photo was read directly). */
     val page: String = "",
+    /** Still being written. */
+    val partial: Boolean = false,
+    /** The on-demand breakdown is being written. */
+    val explaining: Boolean = false,
+    val explainError: String = "",
+    /** Gemma's raw breakdown, kept so History can show it again. */
+    val explainRaw: String = "",
+    /** How long each step took, for the line at the bottom of the card. */
+    val timing: String = "",
 ) {
     val doubtful: Boolean get() = local.isLow || missing.isNotEmpty() || (local.answer.isEmpty() && local.answerText.isBlank())
 }
 
-/** Runs the questions the camera hands over, one at a time, and keeps the current card. */
+/** Runs the frames the camera hands over, one at a time, and keeps the current card. */
 object Solver {
     sealed class Status {
         data object Idle : Status()
@@ -59,74 +70,173 @@ object Solver {
         private set
     var current by mutableStateOf<Solved?>(null)
         private set
+    var warming by mutableStateOf(false)
+        private set
+    private var working by mutableStateOf(false)
 
-    val busy: Boolean get() = status is Status.Reading
+    val busy: Boolean get() = working
+
+    /** The last page text that went to Gemma, so the same page isn't answered twice. */
+    private var lastPage = ""
 
     private fun photo(context: Context) = File(context.filesDir, "current.jpg")
 
-    /** A frame from the camera. [forced] is a Solve now tap: answer even if it's the same question. */
-    fun solve(ctx: Context, frame: File, forced: Boolean) {
-        // The app context: the screen may rotate (and the activity restart) while Gemma works.
+    private fun now() = System.currentTimeMillis()
+
+    private fun secs(ms: Long) = String.format(Locale.US, "%.1f s", ms / 1000.0)
+
+    /** Loads Gemma in the background as soon as it's installed, so the first answer doesn't wait for it. */
+    fun warm(ctx: Context) {
+        if (GemmaEngine.loaded || warming || !ModelSetup.ready) return
         val context = ctx.applicationContext
-        if (busy || !ModelSetup.ready) {
+        warming = true
+        scope.launch {
+            try {
+                GemmaEngine.warm(context)
+            } catch (t: Throwable) {
+                status = Status.Note("Gemma couldn't start: ${t.message ?: t.javaClass.simpleName}")
+            } finally {
+                warming = false
+            }
+        }
+    }
+
+    /**
+     * A frame from the camera. The page is read first (fast, on-device OCR); if it's the page already
+     * answered, nothing else happens. [forced] is a Solve now tap: answer even if it's the same page.
+     */
+    fun solve(ctx: Context, frame: File, forced: Boolean) {
+        val context = ctx.applicationContext
+        if (working || !ModelSetup.ready) {
             Gate.busy = false
             frame.delete()
             return
         }
+        working = true
         val exam = Prefs.exam
         val start = SystemClock.elapsedRealtime()
-        val firstLoad = !GemmaEngine.loaded
-        status = Status.Reading(start, firstLoad, "Reading the page")
+        if (forced) status = Status.Reading(start, false, "Reading the page")
         scope.launch {
             try {
-                // On-device OCR first: exact text, any orientation, and a check on the answer choices.
                 val page = PageReader.read(frame)
+                val readMs = SystemClock.elapsedRealtime() - start
                 val useText = page.text.count { it.isLetterOrDigit() } >= 60
-                status = Status.Reading(start, firstLoad, "Working it out")
-                val reply = if (useText) {
-                    GemmaEngine.ask(context, Prompts.system(context, exam), null, Prompts.fromPage(page.text))
+                if (!forced && useText && (PageText.samePage(page.text, current?.page) || PageText.samePage(page.text, lastPage))) {
+                    return@launch
+                }
+                lastPage = if (useText) page.text else ""
+                status = Status.Reading(start, !GemmaEngine.loaded, "Working it out")
+
+                val choices = if (useText) PageText.choices(page.text) else emptyList()
+                val system: String
+                val user: String
+                if (useText) {
+                    system = Prompts.system(context, exam, Prompts.QUICK)
+                    user = Prompts.quick(page.text, choices)
                 } else {
-                    GemmaEngine.ask(context, Prompts.system(context, exam), page.image, Prompts.USER)
+                    system = Prompts.system(context, exam)
+                    user = Prompts.USER
                 }
-                val a = Answer.parse(reply)
-                val missing = if (useText) PageText.missingChoices(a, page.text) else emptyList()
-                val text = if (useText) page.text else ""
-                val shown = current
-                when {
-                    // A Solve now tap whose reply didn't follow the format: show the reply as it is.
-                    forced && a.none.isEmpty() && a.question.isBlank() && a.raw.isNotBlank() -> {
-                        show(context, page.image, Solved(now(), now(), exam, a, hasPhoto = true, page = text))
-                    }
-                    !a.readable -> {
-                        status = Status.Note(a.none.ifBlank { "Couldn't find a question there. Move closer and hold steady." })
-                    }
-                    !forced && shown != null && Answer.sameQuestion(shown.local.question, a.question) -> {
-                        status = Status.Idle
-                    }
-                    else -> {
-                        show(context, page.image, Solved(now(), now(), exam, a, hasPhoto = true, missing = missing, page = text))
+
+                val before = current
+                val id = now()
+                var done = false
+                var shown = false
+                var firstMs = 0L
+                var lastPost = 0L
+                val reply = GemmaEngine.ask(context, system, if (useText) null else page.image, user, if (useText) 450 else 900) { soFar ->
+                    val t = SystemClock.elapsedRealtime()
+                    if (firstMs == 0L) firstMs = t - start
+                    if (t - lastPost < 150) return@ask
+                    lastPost = t
+                    scope.launch {
+                        if (done) return@launch
+                        val a = withChoices(Answer.parse(soFar), choices)
+                        if (a.none.isNotEmpty() || (a.answer.isEmpty() && a.answerText.isBlank())) return@launch
+                        shown = true
+                        current = Solved(id, id, exam, a, page = page.text, partial = true)
                     }
                 }
-                Unit
+                done = true
+                val totalMs = SystemClock.elapsedRealtime() - start
+                val a = withChoices(Answer.parse(reply), choices)
+                val missing = when {
+                    choices.isEmpty() -> if (useText) PageText.missingChoices(a, page.text) else emptyList()
+                    a.answer.isNotEmpty() && choices.none { it.label == a.answer } -> listOf(a.answer)
+                    else -> emptyList()
+                }
+                val timing = listOf(
+                    "Read ${secs(readMs)}",
+                    "first words ${secs(firstMs)}",
+                    "done ${secs(totalMs)}",
+                    "Gemma 4 ${GemmaEngine.model.name} on ${GemmaEngine.backend}",
+                ).joinToString(" · ")
+
+                if (a.none.isNotEmpty() || (a.answer.isEmpty() && a.answerText.isBlank() && !(forced && a.raw.isNotBlank()))) {
+                    if (shown) current = before
+                    status = Status.Note(a.none.ifBlank { "Couldn't find a question there. Move closer and hold steady." })
+                } else {
+                    show(context, page.image, Solved(id, id, exam, a, hasPhoto = true, missing = missing, page = if (useText) page.text else "", timing = timing))
+                }
             } catch (t: Throwable) {
                 status = Status.Note("Gemma couldn't answer: ${t.message ?: t.javaClass.simpleName}")
             } finally {
                 frame.delete()
                 Gate.busy = false
+                working = false
+                if (status is Status.Reading) status = Status.Idle
             }
         }
     }
 
-    private fun now() = System.currentTimeMillis()
+    /** The choices as printed on the page win over the model's own reading of them. */
+    private fun withChoices(a: Answer, choices: List<Choice>): Answer = if (choices.isEmpty()) a else a.copy(choices = choices)
 
     private fun show(context: Context, frame: File, s: Solved) {
         runCatching { frame.copyTo(photo(context), overwrite = true) }
         current = s
         status = Status.Idle
         History.add(context, s.copy(hasPhoto = false))
-        if (Prefs.autoCheck && Prefs.geminiKey.isNotBlank() && s.doubtful) {
-            doubleCheck(context)
+        if (Prefs.autoCheck && Prefs.geminiKey.isNotBlank() && s.doubtful) doubleCheck(context)
+    }
+
+    /** Writes the full breakdown (working, why each other choice is wrong) for the card on screen. */
+    fun explain(ctx: Context) {
+        val context = ctx.applicationContext
+        val s = current ?: return
+        if (s.explaining || s.partial) return
+        update(s.id) { it.copy(explaining = true, explainError = "") }
+        scope.launch {
+            var lastPost = 0L
+            var done = false
+            try {
+                val reply = GemmaEngine.ask(
+                    context,
+                    Prompts.system(context, s.exam, Prompts.EXPLAIN),
+                    null,
+                    Prompts.explain(s.local, s.page),
+                    700,
+                ) { soFar ->
+                    val t = SystemClock.elapsedRealtime()
+                    if (t - lastPost < 200) return@ask
+                    lastPost = t
+                    scope.launch {
+                        if (!done) update(s.id) { it.copy(local = s.local.withExplanation(Answer.parse(soFar))) }
+                    }
+                }
+                done = true
+                val e = Answer.parse(reply)
+                update(s.id) { it.copy(local = s.local.withExplanation(e), explaining = false, explainRaw = reply) }
+                History.update(context, s.id) { it.copy(local = it.local.withExplanation(e), explainRaw = reply) }
+            } catch (t: Throwable) {
+                done = true
+                update(s.id) { it.copy(explaining = false, explainError = "Couldn't explain: ${t.message ?: t.javaClass.simpleName}") }
+            }
         }
+    }
+
+    private fun update(id: Long, change: (Solved) -> Solved) {
+        current?.let { if (it.id == id) current = change(it) }
     }
 
     /** Shows a question from History (the camera pauses so it isn't replaced right away). */
@@ -143,6 +253,11 @@ object Solver {
         History.update(context, s.id) { it.copy(picked = label) }
     }
 
+    /** Notes ("couldn't find a question") fade after a few seconds. */
+    fun dismissNote() {
+        if (status is Status.Note) status = Status.Idle
+    }
+
     fun clear() {
         current = null
         status = Status.Idle
@@ -151,7 +266,7 @@ object Solver {
     fun doubleCheck(ctx: Context) {
         val context = ctx.applicationContext
         val s = current ?: return
-        if (s.check is Check.Running) return
+        if (s.check is Check.Running || s.partial) return
         set(context, s.id, Check.Running)
         val model = Prefs.geminiModel.ifBlank { Gemini.DEFAULT_MODEL }
         scope.launch {
@@ -172,7 +287,7 @@ object Solver {
     }
 
     private fun set(context: Context, id: Long, check: Check) {
-        current?.let { if (it.id == id) current = it.copy(check = check) }
+        update(id) { it.copy(check = check) }
         if (check !is Check.Running) History.update(context, id) { it.copy(check = check) }
     }
 }

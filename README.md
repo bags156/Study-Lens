@@ -10,7 +10,8 @@ Built for the IRS Enrolled Agent exam (Parts 1–3) and the CPA sections.
 - **Live view, no snapshots.** The camera watches for the view to settle on a new page, then answers.
   Move to the next question and it answers that one. Pause it while you read, or tap **Solve now**.
 - **Portrait or landscape.** Turn the phone sideways to fit a laptop screen: the camera sits on the left
-  and the answer on the right. It follows the phone's sensor even with rotation lock on.
+  and the answer on the right. It follows the phone's sensor even with rotation lock on, and turning
+  the phone doesn't restart the camera or interrupt an answer.
 - **Reads the page first.** Google's on-device text recognizer (bundled, nothing is sent anywhere) reads
   the page in any orientation, and Gemma answers from that exact text. Every answer choice Gemma lists is
   checked against the page; any that aren't there are flagged instead of shown as real.

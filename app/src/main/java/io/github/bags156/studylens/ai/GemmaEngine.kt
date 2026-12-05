@@ -10,6 +10,9 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
+import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,6 +46,7 @@ sealed class GemmaDownload {
 object GemmaEngine {
     var model: GemmaModel = GemmaModel.E4B
     var useGpu = true
+    var useMtp = true
 
     private var engine: Engine? = null
     private var backendName = ""
@@ -66,48 +70,81 @@ object GemmaEngine {
 
     fun installed(context: Context, m: GemmaModel = model): Boolean = modelFile(context, m).let { it.exists() && it.length() > 500_000_000L }
 
-    /** Answers from the page text, or from the photo when [image] is given. IO dispatcher; one request at a time. */
-    suspend fun ask(context: Context, system: String, image: File?, user: String, maxTokens: Int = 1200): String = withContext(Dispatchers.IO) {
+    /**
+     * Answers from the page text, or from the photo when [image] is given. The reply streams into [onText]
+     * (the whole reply so far, from a background thread) as it is written. One request at a time.
+     */
+    suspend fun ask(
+        context: Context,
+        system: String,
+        image: File?,
+        user: String,
+        maxTokens: Int = 600,
+        onText: (String) -> Unit = {},
+    ): String = withContext(Dispatchers.IO) {
         lock.withLock {
             val e = engine ?: open(context).also { engine = it }
             val config = ConversationConfig(
                 systemInstruction = Contents.of(system),
                 samplerConfig = SamplerConfig(topK = 16, topP = 0.95, temperature = 0.2),
                 maxOutputToken = maxTokens,
+                // Thinking would write a long hidden reasoning trace before the answer: far too slow here.
+                thinkingConfig = ThinkingConfig(enableThinking = false),
             )
-            mark(context, "run-$backendName")
-            try {
-                e.createConversation(config).use { c ->
-                    val message = if (image != null) {
-                        Contents.of(Content.ImageFile(image.absolutePath), Content.Text(user))
-                    } else {
-                        Contents.of(Content.Text(user))
+            val message = if (image != null) {
+                Contents.of(Content.ImageFile(image.absolutePath), Content.Text(user))
+            } else {
+                Contents.of(Content.Text(user))
+            }
+            e.createConversation(config).use { c ->
+                val sb = StringBuilder()
+                c.sendMessageAsync(message).collect { m ->
+                    val t = m.toString()
+                    // Chunks are normally new text; if a runtime ever sends the whole reply so far, replace.
+                    if (sb.isNotEmpty() && t.length >= sb.length && t.startsWith(sb)) {
+                        sb.setLength(0)
                     }
-                    c.sendMessage(message).toString()
+                    sb.append(t)
+                    onText(sb.toString())
                 }
-            } finally {
-                mark(context, null)
+                sb.toString()
             }
         }
     }
 
-    /** GPU first (fast on Snapdragon), CPU if the GPU path won't start. */
+    /** Loads Gemma ahead of the first question, so it doesn't add its load time to an answer. */
+    suspend fun warm(context: Context) = withContext(Dispatchers.IO) {
+        lock.withLock { if (engine == null) engine = open(context) }
+    }
+
+    /**
+     * Fastest setup that starts: GPU with multi-token prediction (speculative decoding, which Google
+     * recommends for every GPU task), then plain GPU, then CPU.
+     */
     private fun open(context: Context): Engine {
         val path = modelFile(context).absolutePath
         var last: Throwable? = null
-        val backends = if (useGpu) listOf("GPU", "CPU") else listOf("CPU")
-        for (name in backends) {
-            val backend: Backend = if (name == "GPU") Backend.GPU() else Backend.CPU()
-            val vision: Backend = if (name == "GPU") Backend.GPU() else Backend.CPU()
+        val tries = when {
+            !useGpu -> listOf("CPU")
+            useMtp -> listOf("GPU+MTP", "GPU", "CPU")
+            else -> listOf("GPU", "CPU")
+        }
+        for (name in tries) {
+            val gpu = name.startsWith("GPU")
             val e = Engine(
                 EngineConfig(
                     modelPath = path,
-                    backend = backend,
-                    visionBackend = vision,
+                    backend = if (gpu) Backend.GPU() else Backend.CPU(),
+                    visionBackend = if (gpu) Backend.GPU() else Backend.CPU(),
                     cacheDir = context.cacheDir.absolutePath,
+                    speculativeDecodingConfig = SpeculativeDecodingConfig(
+                        if (name == "GPU+MTP") SpeculativeDecodingMode.ADAPTIVE else SpeculativeDecodingMode.OFF,
+                    ),
                 ),
             )
-            mark(context, "load-$name")
+            // Only a crash while loading on the GPU makes the next start use the CPU. A crash (or the app
+            // being closed) while answering doesn't: that switch made everything far slower for no reason.
+            if (gpu) mark(context, "load-$name")
             try {
                 e.initialize()
                 mark(context, null)

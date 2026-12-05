@@ -26,6 +26,16 @@ data class Answer(
     val isLow: Boolean get() = confidence == "low"
     val headline: String get() = answerText.ifBlank { choices.firstOrNull { it.label == answer }?.text.orEmpty() }
 
+    /** Adds the on-demand breakdown (working, why each other choice is wrong, takeaway) to a quick answer. */
+    fun withExplanation(e: Answer): Answer = copy(
+        work = e.work.ifBlank { work },
+        wrong = e.wrong.filter { it.label != answer }.ifEmpty { wrong },
+        takeaway = e.takeaway.ifBlank { takeaway },
+    )
+
+    /** The full breakdown is there (the quick answer has at most a one-line WORK). */
+    val explained: Boolean get() = wrong.isNotEmpty()
+
     companion object {
         private val tag = Regex("""^(QUESTION|WORK|ANSWER_TEXT|ANSWER|CONFIDENCE|WHY|NOT_([A-F])|RULE|TAKEAWAY|NONE)\s*[:\-]\s*(.*)$""", RegexOption.IGNORE_CASE)
         private val choice = Regex("""^\(?([A-F])[).:]\s+(.+)$""")
@@ -58,7 +68,8 @@ data class Answer(
                     continue
                 }
                 val c = choice.find(line)
-                if (c != null && (inQuestion || choices.isNotEmpty()) && !fields.containsKey("WORK") && !fields.containsKey("ANSWER")) {
+                // Choice lines only count right after QUESTION (in either the full or the quick format).
+                if (c != null && inQuestion) {
                     val label = c.groupValues[1].uppercase()
                     if (choices.none { it.label == label }) choices += Choice(label, c.groupValues[2].trim())
                     current = null

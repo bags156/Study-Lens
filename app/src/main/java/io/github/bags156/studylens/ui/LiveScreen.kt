@@ -63,6 +63,8 @@ fun LiveScreen() {
     var torch by remember { mutableStateOf(Gate.torch) }
 
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
+    // Load Gemma as soon as it's installed, so the first question doesn't wait for it.
+    LaunchedEffect(ModelSetup.ready) { if (ModelSetup.ready) Solver.warm(context) }
     LaunchedEffect(ModelSetup.downloading) {
         while (ModelSetup.downloading) {
             delay(1000)
@@ -194,6 +196,10 @@ private fun StatusPill(modifier: Modifier) {
     val status = Solver.status
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(status) {
+        if (status is Solver.Status.Note) {
+            delay(5000)
+            Solver.dismissNote()
+        }
         while (status is Solver.Status.Reading) {
             now = SystemClock.elapsedRealtime()
             delay(500)
@@ -203,9 +209,10 @@ private fun StatusPill(modifier: Modifier) {
         !ModelSetup.ready -> "Set up Gemma 4 below to start"
         status is Solver.Status.Reading -> {
             val secs = ((now - status.sinceMs) / 1000).coerceAtLeast(0)
-            if (status.firstLoad && status.phase == "Working it out") "Loading Gemma 4, then working it out… ${secs}s" else "${status.phase}… ${secs}s"
+            if (status.firstLoad) "Loading Gemma 4, then working it out… ${secs}s" else "${status.phase}… ${secs}s"
         }
         status is Solver.Status.Note -> status.message
+        Solver.warming -> "Loading Gemma 4… (only when the app starts)"
         !Gate.liveState -> "Paused. Tap Solve now, or Go live."
         !Prefs.autoSolve -> "Tap Solve now when the question is in view"
         else -> when (Gate.scene) {

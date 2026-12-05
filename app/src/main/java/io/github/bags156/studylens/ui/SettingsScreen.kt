@@ -111,7 +111,10 @@ fun ModelPanel(showChoice: Boolean = false) {
         GemmaModel.entries.forEach { m ->
             Choice("Gemma 4 ${m.label}", Prefs.gemmaModel == m, m.note) { ModelSetup.switchModel(context, m) }
         }
-        Toggle("Use the GPU", "Much faster on Snapdragon. Turn off if Gemma crashes.", Prefs.gpu) { Prefs.updateGpu(it) }
+        Toggle("Use the GPU", "Much faster on Snapdragon. Turn off only if Gemma crashes.", Prefs.gpu) { Prefs.updateGpu(it) }
+        if (Prefs.gpu) {
+            Toggle("Fast decoding", "Multi-token prediction: writes answers faster on the GPU, same answers.", Prefs.mtp) { Prefs.updateMtp(it) }
+        }
     }
 
     when (val st = ModelSetup.state) {

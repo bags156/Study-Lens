@@ -31,7 +31,7 @@ object Prompts {
     fun reference(context: Context, exam: Exam): String =
         exam.sheet.mapNotNull { sections(context)[it] }.joinToString("\n\n")
 
-    fun system(context: Context, exam: Exam): String {
+    fun system(context: Context, exam: Exam, format: String = FORMAT): String {
         val ref = reference(context, exam)
         val cpaNote = if (exam.isCpa && exam.sheet.isNotEmpty()) {
             "\nThe CPA exam can lag new tax law. If the question's own figures or year point to older law, answer under that law and say so in WHY."
@@ -49,8 +49,60 @@ object Prompts {
                 appendLine()
             }
             appendLine()
-            appendLine(FORMAT)
+            appendLine(format)
         }
+    }
+
+    /**
+     * The fast first answer: one line of working, then the answer, then a short why. About a fifth of
+     * the full format's length, so it arrives in seconds. The full breakdown is asked for only on demand.
+     */
+    const val QUICK = """Reply in exactly this format, plain text, no markdown, each tag at the start of a line, and keep it short:
+WORK: the key rule or calculation in one line
+ANSWER: the letter of the correct choice (or the answer itself if there are no choices)
+ANSWER_TEXT: the correct answer in words or as a figure
+CONFIDENCE: high, medium or low
+WHY: 2 or 3 short sentences on why it is correct
+RULE: the governing authority, for example IRC section 164
+QUESTION: the sentence of the question that asks what to find
+If there is no practice question in the text, reply with one line only: NONE: what to change (closer, steadier, more light).
+Say CONFIDENCE: low if the text is unclear, a choice seems cut off, or you are unsure."""
+
+    /** Extra lines when the choices couldn't be picked out of the page text: the model lists them. */
+    const val QUICK_CHOICES = """After QUESTION, list the answer choices you can see, one per line as A) text. Only list choices that appear in the text. Never invent one."""
+
+    /** The on-demand breakdown for a question already answered. */
+    const val EXPLAIN = """Reply in exactly this format, plain text, no markdown, each tag at the start of a line:
+WORK: step-by-step reasoning and any calculation
+NOT_B: why choice B is wrong (one NOT_ line for each wrong choice, using its letter)
+TAKEAWAY: one sentence to remember on exam day"""
+
+    /** The page text with the choices spelled out when they were found, for the quick answer. */
+    fun quick(page: String, choices: List<Choice>): String = buildString {
+        appendLine("Text read from a photo of the page. It may include screen clutter such as menus, timers, taskbar or keyboard text: ignore that. Rows keep the page's layout.")
+        appendLine("\"\"\"")
+        appendLine(PageText.forPrompt(page))
+        appendLine("\"\"\"")
+        if (choices.isNotEmpty()) {
+            appendLine("The answer choices on the page are:")
+            choices.forEach { appendLine("${it.label}) ${it.text}") }
+            appendLine("Answer with one of these letters.")
+        } else {
+            appendLine(QUICK_CHOICES)
+        }
+    }
+
+    fun explain(a: Answer, page: String): String = buildString {
+        if (page.isNotBlank()) {
+            appendLine("Page text:")
+            appendLine("\"\"\"")
+            appendLine(PageText.forPrompt(page, 2500))
+            appendLine("\"\"\"")
+        }
+        if (a.question.isNotBlank()) appendLine("QUESTION: ${a.question}")
+        a.choices.forEach { appendLine("${it.label}) ${it.text}") }
+        appendLine("The correct answer is ${a.answer.ifEmpty { a.answerText }}${if (a.answer.isNotEmpty() && a.answerText.isNotBlank()) " (" + a.answerText + ")" else ""}.")
+        appendLine("Explain the working, and why each other choice is wrong.")
     }
 
     const val FORMAT = """Reply in exactly this format, plain text, no markdown, each tag at the start of a line:

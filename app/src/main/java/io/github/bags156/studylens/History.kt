@@ -3,6 +3,7 @@ package io.github.bags156.studylens
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
 import io.github.bags156.studylens.ai.Answer
+import io.github.bags156.studylens.ai.Choice
 import io.github.bags156.studylens.ai.Exam
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,11 +28,19 @@ object History {
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val checkRaw = o.optString("checkRaw")
+                val explainRaw = o.optString("explainRaw")
+                var local = Answer.parse(o.optString("localRaw"))
+                o.optJSONArray("choices")?.let { arr ->
+                    val cs = (0 until arr.length()).map { i -> arr.getJSONObject(i).let { Choice(it.getString("l"), it.getString("t")) } }
+                    if (cs.isNotEmpty()) local = local.copy(choices = cs)
+                }
+                if (explainRaw.isNotBlank()) local = local.withExplanation(Answer.parse(explainRaw))
                 items += Solved(
                     id = o.getLong("id"),
                     time = o.getLong("time"),
                     exam = Exam.of(o.optString("exam")),
-                    local = Answer.parse(o.optString("localRaw")),
+                    local = local,
+                    explainRaw = explainRaw,
                     check = if (checkRaw.isNotEmpty()) Check.Done(Answer.parse(checkRaw), o.optString("checkModel")) else Check.None,
                     picked = o.optString("picked").ifEmpty { null },
                     missing = o.optString("missing").split(",").filter { it.isNotBlank() },
@@ -51,6 +60,8 @@ object History {
                 .put("localRaw", s.local.raw)
                 .put("picked", s.picked ?: "")
                 .put("missing", s.missing.joinToString(","))
+                .put("explainRaw", s.explainRaw)
+                .put("choices", JSONArray().also { arr -> s.local.choices.forEach { arr.put(JSONObject().put("l", it.label).put("t", it.text)) } })
                 .put("page", s.page)
             val c = s.check
             if (c is Check.Done) o.put("checkRaw", c.answer.raw).put("checkModel", c.model)

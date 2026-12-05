@@ -12,53 +12,55 @@ class SceneWatchTest {
     private fun blank(): FloatArray = FloatArray(32 * 24) { 0.6f }
 
     @Test
-    fun answersOnlyAfterHoldingSteady() {
+    fun handsOverOnlyAfterHoldingSteady() {
         val w = SceneWatch()
         assertFalse(w.offer(page(0), 0))
         assertFalse(w.offer(page(0), 300))
         assertEquals(SceneWatch.State.Settling, w.state)
-        assertTrue(w.offer(page(0), 800))
+        assertTrue(w.offer(page(0), 700))
     }
 
     @Test
-    fun doesNotRepeatTheSamePage() {
+    fun samePageIsOnlyRecheckedNowAndThen() {
         val w = SceneWatch()
         w.offer(page(0), 0)
-        assertTrue(w.offer(page(0), 800))
-        w.markAnswered(page(0))
+        assertTrue(w.offer(page(0), 700))
+        w.markHanded(page(0), 700)
         assertFalse(w.offer(page(0), 900))
-        assertFalse(w.offer(page(0), 2000))
+        assertFalse(w.offer(page(0), 3000))
         assertEquals(SceneWatch.State.SamePage, w.state)
+        // A laptop's next question looks the same at thumbnail size: recheck it by text every 2.5 s.
+        assertTrue(w.offer(page(0), 3300))
     }
 
     @Test
-    fun aNewPageIsAnsweredOnceSteady() {
+    fun aNewPageGoesOnceSteady() {
         val w = SceneWatch()
         w.offer(page(0), 0)
-        w.offer(page(0), 800)
-        w.markAnswered(page(0))
+        w.offer(page(0), 700)
+        w.markHanded(page(0), 700)
         assertFalse(w.offer(page(1), 1000))
         assertEquals(SceneWatch.State.Moving, w.state)
         assertFalse(w.offer(page(1), 1300))
-        assertTrue(w.offer(page(1), 1800))
+        assertTrue(w.offer(page(1), 1700))
     }
 
     @Test
-    fun blankViewsNeverTrigger() {
+    fun blankViewsNeverGo() {
         val w = SceneWatch()
         w.offer(blank(), 0)
-        assertFalse(w.offer(blank(), 2000))
+        assertFalse(w.offer(blank(), 5000))
         assertEquals(SceneWatch.State.Blank, w.state)
     }
 
     @Test
-    fun resetAnswersTheSamePageAgain() {
+    fun resetSendsTheSamePageAgain() {
         val w = SceneWatch()
         w.offer(page(0), 0)
-        w.offer(page(0), 800)
-        w.markAnswered(page(0))
+        w.offer(page(0), 700)
+        w.markHanded(page(0), 700)
         w.reset()
         w.offer(page(0), 1000)
-        assertTrue(w.offer(page(0), 1800))
+        assertTrue(w.offer(page(0), 1700))
     }
 }
